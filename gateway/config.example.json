@@ -1,0 +1,21 @@
+{
+  "serial": {"port": "COM5", "baudrate": 115200},
+  "web": {"port": 8765},
+  "database": "data/gateway.sqlite3",
+  "coreiot": {
+    "enabled": false,
+    "host": "YOUR_COREIOT_MQTT_HOST",
+    "port": 8883,
+    "tls": true,
+    "ca_file": "",
+    "token": "",
+    "http_base_url": "https://YOUR_COREIOT_HOST"
+  },
+  "node2": {
+    "ota_enabled": false,
+    "base_url": "http://192.168.1.100",
+    "ota_username": "admin",
+    "ota_password": "",
+    "firmware_title": "greenhouse-node2"
+  }
+}

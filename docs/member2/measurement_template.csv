@@ -1,0 +1,11 @@
+trial,metric,unit,value,environment,evidence_file,notes
+1,usb_command_ack,ms,,,,
+2,usb_command_ack,ms,,,,
+3,usb_command_ack,ms,,,,
+1,cloud_to_actuator,ms,,,,
+1,ota_start_to_confirmed_boot,s,,,,
+2,ota_start_to_confirmed_boot,s,,,,
+3,ota_start_to_confirmed_boot,s,,,,
+1,sensor_loss_to_outputs_off,s,,,,
+1,gateway_loss_to_outputs_off,s,,,,
+1,pump_max_runtime,s,,,,
