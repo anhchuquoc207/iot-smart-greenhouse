@@ -1,0 +1,19 @@
+#pragma once
+// Member 1 targets this exact STA MAC. Change only this NEW node's address.
+static const unsigned char NODE2_MAC[6] = {0x24,0x6F,0x28,0xAE,0x35,0x12};
+constexpr unsigned ESPNOW_CHANNEL = 1;
+// Reference wiring only: confirm these free GPIOs on the lab's ESP32-S3 board.
+constexpr int PUMP_PIN = 5;
+constexpr int FAN_PIN = 6;
+constexpr bool RELAY_ACTIVE_LOW = true;
+constexpr unsigned SENSOR_TIMEOUT_MS = 15000;
+constexpr unsigned GATEWAY_TIMEOUT_MS = 10000;
+constexpr unsigned PUMP_MAX_ON_MS = 30000;
+constexpr const char *FW_TITLE = "greenhouse-node2";
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#define NODE2_WIFI_SSID ""
+#define NODE2_WIFI_PASSWORD ""
+#define NODE2_OTA_PASSWORD ""
+#endif
