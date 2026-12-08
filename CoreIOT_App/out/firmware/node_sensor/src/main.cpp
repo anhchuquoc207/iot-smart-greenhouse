@@ -8,10 +8,13 @@
 #include <Arduino.h>
 #include <esp_now.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <Wire.h>
 #include "DHT20.h"
 
 #define SOIL_PIN 2 
+
+#define ESPNOW_CHANNEL 1
 
 uint8_t broadcastAddress[] = {0x24, 0x6F, 0x28, 0xAE, 0x35, 0x12};
 
@@ -50,6 +53,7 @@ void setup() {
   pinMode(SOIL_PIN, INPUT);
 
   WiFi.mode(WIFI_STA);
+  esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {
     Serial.println("Lỗi khởi tạo ESP-NOW!");
@@ -59,7 +63,7 @@ void setup() {
   esp_now_register_send_cb(OnDataSent);
   
   memcpy(peerInfo.peer_addr, broadcastAddress, 6);
-  peerInfo.channel = 0;  
+  peerInfo.channel = ESPNOW_CHANNEL;  
   peerInfo.encrypt = false;
   
   if (esp_now_add_peer(&peerInfo) != ESP_OK){

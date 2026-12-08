@@ -1,0 +1,385 @@
+{
+  "title": "Smart Greenhouse",
+  "name": "Smart Greenhouse",
+  "image": null,
+  "mobileHide": false,
+  "mobileOrder": null,
+  "configuration": {
+    "description": "",
+    "widgets": {
+      "w1": {
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "sizeX": 6,
+        "sizeY": 3,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "entityAliasId": "a1b2c3d4-0000-4000-8000-000000000001",
+              "dataKeys": [
+                {
+                  "name": "temperature",
+                  "type": "timeseries",
+                  "label": "Temperature",
+                  "color": "#f44336",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                }
+              ]
+            }
+          ],
+          "units": "\u00b0C",
+          "decimals": 1,
+          "settings": {},
+          "showTitle": true,
+          "title": "Temperature",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 0,
+        "col": 0,
+        "id": "w1"
+      },
+      "w2": {
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "sizeX": 6,
+        "sizeY": 3,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "entityAliasId": "a1b2c3d4-0000-4000-8000-000000000001",
+              "dataKeys": [
+                {
+                  "name": "humidity",
+                  "type": "timeseries",
+                  "label": "Air humidity",
+                  "color": "#2196f3",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                }
+              ]
+            }
+          ],
+          "units": "%",
+          "decimals": 1,
+          "settings": {},
+          "showTitle": true,
+          "title": "Air humidity",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 0,
+        "col": 6,
+        "id": "w2"
+      },
+      "w3": {
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "sizeX": 6,
+        "sizeY": 3,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "entityAliasId": "a1b2c3d4-0000-4000-8000-000000000001",
+              "dataKeys": [
+                {
+                  "name": "soil",
+                  "type": "timeseries",
+                  "label": "Soil moisture",
+                  "color": "#8d6e63",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                }
+              ]
+            }
+          ],
+          "units": "%",
+          "decimals": 1,
+          "settings": {},
+          "showTitle": true,
+          "title": "Soil moisture",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 0,
+        "col": 12,
+        "id": "w3"
+      },
+      "w4": {
+        "typeFullFqn": "system.control_widgets.switch_control",
+        "type": "rpc",
+        "sizeX": 3,
+        "sizeY": 3,
+        "config": {
+          "targetDeviceAliasIds": [
+            "a1b2c3d4-0000-4000-8000-000000000001"
+          ],
+          "settings": {
+            "title": "Fan",
+            "initialValue": false,
+            "retrieveValueMethod": "attribute",
+            "valueAttribute": "fan",
+            "getValueMethod": "getFan",
+            "setValueMethod": "setFan",
+            "parseValueFunction": "return data ? true : false;",
+            "convertValueFunction": "return value;",
+            "requestTimeout": 500
+          },
+          "showTitle": true,
+          "title": "Fan",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 0,
+        "col": 18,
+        "id": "w4"
+      },
+      "w5": {
+        "typeFullFqn": "system.control_widgets.switch_control",
+        "type": "rpc",
+        "sizeX": 3,
+        "sizeY": 3,
+        "config": {
+          "targetDeviceAliasIds": [
+            "a1b2c3d4-0000-4000-8000-000000000001"
+          ],
+          "settings": {
+            "title": "Pump",
+            "initialValue": false,
+            "retrieveValueMethod": "attribute",
+            "valueAttribute": "pump",
+            "getValueMethod": "getPump",
+            "setValueMethod": "setPump",
+            "parseValueFunction": "return data ? true : false;",
+            "convertValueFunction": "return value;",
+            "requestTimeout": 500
+          },
+          "showTitle": true,
+          "title": "Pump",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 0,
+        "col": 21,
+        "id": "w5"
+      },
+      "w6": {
+        "typeFullFqn": "system.charts.basic_timeseries",
+        "type": "timeseries",
+        "sizeX": 24,
+        "sizeY": 6,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "entityAliasId": "a1b2c3d4-0000-4000-8000-000000000001",
+              "dataKeys": [
+                {
+                  "name": "temperature",
+                  "type": "timeseries",
+                  "label": "Temperature",
+                  "color": "#f44336",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                },
+                {
+                  "name": "humidity",
+                  "type": "timeseries",
+                  "label": "Air humidity",
+                  "color": "#2196f3",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                },
+                {
+                  "name": "soil",
+                  "type": "timeseries",
+                  "label": "Soil moisture",
+                  "color": "#8d6e63",
+                  "settings": {},
+                  "_hash": 0.5,
+                  "decimals": 1
+                }
+              ]
+            }
+          ],
+          "settings": {},
+          "showTitle": true,
+          "title": "History",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 3,
+        "col": 0,
+        "id": "w6"
+      },
+      "w7": {
+        "typeFullFqn": "system.alarm_widgets.alarms_table",
+        "type": "alarm",
+        "sizeX": 24,
+        "sizeY": 5,
+        "config": {
+          "alarmSource": {
+            "type": "entity",
+            "entityAliasId": "a1b2c3d4-0000-4000-8000-000000000001",
+            "dataKeys": [
+              {
+                "name": "createdTime",
+                "type": "alarm",
+                "label": "Created",
+                "_hash": 0.7
+              },
+              {
+                "name": "type",
+                "type": "alarm",
+                "label": "Type",
+                "_hash": 0.7
+              },
+              {
+                "name": "severity",
+                "type": "alarm",
+                "label": "Severity",
+                "_hash": 0.7
+              },
+              {
+                "name": "status",
+                "type": "alarm",
+                "label": "Status",
+                "_hash": 0.7
+              }
+            ]
+          },
+          "alarmSearchStatus": "ANY",
+          "alarmsPollingInterval": 5,
+          "settings": {},
+          "showTitle": true,
+          "title": "Alarms",
+          "timewindow": {
+            "realtime": {
+              "timewindowMs": 600000
+            }
+          }
+        },
+        "row": 9,
+        "col": 0,
+        "id": "w7"
+      }
+    },
+    "states": {
+      "default": {
+        "name": "Smart Greenhouse",
+        "root": true,
+        "layouts": {
+          "main": {
+            "widgets": {
+              "w1": {
+                "sizeX": 6,
+                "sizeY": 3,
+                "row": 0,
+                "col": 0
+              },
+              "w2": {
+                "sizeX": 6,
+                "sizeY": 3,
+                "row": 0,
+                "col": 6
+              },
+              "w3": {
+                "sizeX": 6,
+                "sizeY": 3,
+                "row": 0,
+                "col": 12
+              },
+              "w4": {
+                "sizeX": 3,
+                "sizeY": 3,
+                "row": 0,
+                "col": 18
+              },
+              "w5": {
+                "sizeX": 3,
+                "sizeY": 3,
+                "row": 0,
+                "col": 21
+              },
+              "w6": {
+                "sizeX": 24,
+                "sizeY": 6,
+                "row": 3,
+                "col": 0
+              },
+              "w7": {
+                "sizeX": 24,
+                "sizeY": 5,
+                "row": 9,
+                "col": 0
+              }
+            },
+            "gridSettings": {
+              "backgroundColor": "#eeeeee",
+              "columns": 24,
+              "margin": 10,
+              "backgroundSizeMode": "100%"
+            }
+          }
+        }
+      }
+    },
+    "entityAliases": {
+      "a1b2c3d4-0000-4000-8000-000000000001": {
+        "id": "a1b2c3d4-0000-4000-8000-000000000001",
+        "alias": "Device",
+        "filter": {
+          "type": "entityType",
+          "resolveMultiple": false,
+          "entityType": "DEVICE"
+        }
+      }
+    },
+    "filters": {},
+    "timewindow": {
+      "displayValue": "",
+      "selectedTab": 0,
+      "realtime": {
+        "realtimeType": 1,
+        "interval": 1000,
+        "timewindowMs": 600000
+      }
+    },
+    "settings": {
+      "stateControllerId": "entity",
+      "showTitle": false,
+      "showDashboardsSelect": true,
+      "showEntitiesSelect": true,
+      "showDashboardTimewindow": true,
+      "showDashboardExport": true,
+      "toolbarAlwaysOpen": true
+    }
+  }
+}

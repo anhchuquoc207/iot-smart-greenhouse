@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="icon" href="icon.svg">
+    <link rel="stylesheet" href="style.css">
+    <title>Smart Greenhouse</title>
+</head>
+<body>
+    <header>
+        <h1>Greenhouse</h1>
+        <button class="small" onclick="logout()">Logout</button>
+    </header>
+    <main>
+        <section id="login" class="card">
+            <h3>Sign in to CoreIOT</h3>
+            <input id="host" value="https://app.coreiot.io" placeholder="Server">
+            <input id="user" placeholder="Email" autocomplete="username">
+            <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+            <button onclick="login()">Login</button>
+            <div id="error"></div>
+        </section>
+
+        <section id="app" class="hidden">
+            <select id="device" onchange="selectDevice()"></select>
+            <div class="card">
+                <div><span id="dot" class="dot"></span><span id="status">connecting...</span></div>
+                <div class="grid">
+                    <div class="metric"><b id="temp">--</b><span>Temp C</span></div>
+                    <div class="metric"><b id="hum">--</b><span>Air humidity %</span></div>
+                    <div class="metric"><b id="soil">--</b><span>Soil moisture %</span></div>
+                </div>
+            </div>
+            <div class="card">
+                <h3>Control</h3>
+                <div class="switch"><span>Fan</span><button id="fan" class="off" onclick="toggleRelay('Fan')">OFF</button></div>
+                <div class="switch"><span>Pump</span><button id="pump" class="off" onclick="toggleRelay('Pump')">OFF</button></div>
+            </div>
+            <div class="card">
+                <h3>Last 30 min</h3>
+                <canvas id="chart"></canvas>
+                <div class="legend"><span class="t">Temp</span> <span class="h">Humidity</span> <span class="s">Soil</span></div>
+            </div>
+            <div class="card">
+                <h3>Alarms</h3>
+                <div id="alarms"></div>
+            </div>
+        </section>
+    </main>
+    <script src="app.js"></script>
+</body>
+</html>

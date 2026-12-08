@@ -1,0 +1,11 @@
+#pragma once
+#define WIFI_SSID "your-wifi"
+#define WIFI_PASS "your-password"
+#define MQTT_HOST "mqtt.coreiot.io"
+#define MQTT_PORT 1883
+#define DEVICE_TOKEN "COREIOT_DEVICE_ACCESS_TOKEN"
+#define FAN_PIN 6
+#define PUMP_PIN 7
+#define RELAY_ACTIVE_HIGH 1
+#define PUMP_MAX_MS 60000UL
+#define PUMP_COOLDOWN_MS 30000UL
