@@ -21,6 +21,7 @@ iot-smart-greenhouse-main/
 │       ├── platformio.ini        # PlatformIO configuration ([env:yolo_uno])
 │       └── .gitignore
 └── README.md                     # Member 1 setup, build, flash & run guide
+```
 
 ---
 
