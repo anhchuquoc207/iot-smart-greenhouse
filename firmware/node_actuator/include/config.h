@@ -1,5 +1,6 @@
 #pragma once
-// Member 1 targets this exact STA MAC. Change only this NEW node's address.
+// Runtime base/STA MAC matched to node 1's existing peer; not a measured lab MAC.
+// Applied before Wi-Fi initialization; factory eFuse stays unchanged.
 static const unsigned char NODE2_MAC[6] = {0x24,0x6F,0x28,0xAE,0x35,0x12};
 constexpr unsigned ESPNOW_CHANNEL = 1;
 // Reference wiring only: confirm these free GPIOs on the lab's ESP32-S3 board.
