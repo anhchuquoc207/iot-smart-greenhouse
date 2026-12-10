@@ -8,6 +8,7 @@
 #include <Preferences.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include <esp_mac.h>
 #include <mbedtls/sha256.h>
 #include "config.h"
 
@@ -183,10 +184,21 @@ void setup() {
   serialLine.reserve(512); mbedtls_sha256_init(&otaHash);
   samples=xQueueCreate(16,sizeof(Sample));
   if (!samples) { Serial.println("{\"type\":\"fatal\",\"error\":\"queue_init\"}"); return; }
-  WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.setSleep(false);
-  if (esp_wifi_set_mac(WIFI_IF_STA, NODE2_MAC) != ESP_OK) {
+  // Configure the runtime base MAC BEFORE Arduino initializes Wi-Fi/netif.
+  // In this ESP32-S3 SDK, the STA MAC equals the base MAC. No eFuse is written.
+  if (esp_base_mac_addr_set(NODE2_MAC) != ESP_OK) {
     Serial.println("{\"type\":\"fatal\",\"error\":\"mac_config\"}"); return;
   }
+  WiFi.persistent(false);
+  if (!WiFi.mode(WIFI_STA)) {
+    Serial.println("{\"type\":\"fatal\",\"error\":\"wifi_init\"}"); return;
+  }
+  uint8_t actualMac[6];
+  if (esp_wifi_get_mac(WIFI_IF_STA, actualMac) != ESP_OK ||
+      memcmp(actualMac, NODE2_MAC, sizeof(actualMac)) != 0) {
+    Serial.println("{\"type\":\"fatal\",\"error\":\"mac_verify\"}"); return;
+  }
+  WiFi.setSleep(false);
   esp_wifi_set_channel(ESPNOW_CHANNEL,WIFI_SECOND_CHAN_NONE);
   if (wifiSsid.length() && otaPassword.length() >= 16) {
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str(), ESPNOW_CHANNEL);
