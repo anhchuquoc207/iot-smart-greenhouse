@@ -58,7 +58,7 @@ class SerialBridge:
                     buffer = bytearray()
                     while not self.stop.is_set():
                         if time.monotonic()-last_beat >= 2:
-                            self.send({'method': 'heartbeat'})
+                            self.send({'method': 'heartbeat', 'unix_time': int(time.time())})
                             last_beat = time.monotonic()
                         chunk = connection.read(512)
                         buffer.extend(chunk)
@@ -109,6 +109,8 @@ class DemoBridge:
     def command(self, method, params=None):
         validate_command(method, params)
         with self.lock:
+            if method == 'checkOta':
+                return {'ok': False, 'error': 'ota_disabled_in_simulation'}
             if method in ('setPump', 'setFan'):
                 if params and not self.state.snapshot()['sensor_online']:
                     return {'ok': False, 'error': 'sensor_or_gateway_stale'}

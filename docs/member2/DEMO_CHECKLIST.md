@@ -1,52 +1,45 @@
-# Kịch bản nghiệm thu và quay demo phần thành viên 2
+# Nghiệm thu và quay demo - thành viên 2 v2
 
-## Trạng thái bàn giao
+Build/test trên PC không thay cho minh chứng ESP-NOW/relay/CoreIOT/OTA thật. Thư mục evidence/ dành cho ảnh/log/video lab; không dùng dữ liệu --demo để nhận điểm phần cứng.
 
-Code đã có và có bộ test PC. Những kết quả trong test đều dùng thiết bị/mock giả lập, không thay cho ảnh/video lab. Chưa có quyền truy cập bo ESP32-S3 hoặc instance CoreIOT của người dùng trong phiên làm việc nên chưa xác nhận thực nghiệm T08/T10/T14.
+## Chuẩn bị
 
-## Trước khi quay
+- Hai ESP32-S3; giữ nguyên node_sensor. Kiểm tra chân cảm biến node 1 theo code thành viên 1.
+- Relay node 2 GPIO5/6 active LOW, nguồn tải riêng; thử không tải trước.
+- Router/AP 2.4 GHz cố định kênh 1, node 2 có Internet.
+- Nạp node2_v1 version2.0.0 bằng USB. Provision Wi-Fi, https://app.coreiot.io, token đúng device.
+- Giữ USB, đóng Serial Monitor khi chạy Gateway; chọn đúng COM. Cloud MQTT host/port/TLS đúng theo Connectivity.
+- Xác nhận PHẦN CỨNG / LIVE, MAC node 2 đúng, ota_mode=coreiot_http_pull, ota_ready=true.
+- Bỏ gán package1.x; build2.0.1 và lấy đúng firmware.bin ứng dụng.
 
-- Nạp đúng bo node 1 và node 2; **không sửa source thành viên 1**. DHT20 I2C GPIO11/12, đất GPIO2 theo code gốc.
-- Xác nhận relay GPIO5/6, kích LOW phù hợp bo thực tế, thử không tải, rồi nối tải nguồn riêng.
-- Router 2.4 GHz kênh 1; PC Internet và truy cập được IP node 2, không bị client isolation.
-- Provision Wi-Fi, kiểm tra config COM/token/hostname/OTA URL/password. Đóng mọi Serial Monitor đang giữ cổng của node 2.
-- Bật hai node, chạy Gateway **không có --demo**. Nhãn phải PHẦN CỨNG / LIVE.
-- Lưu minh chứng vào `docs/member2/evidence/` với tên dưới đây; che mật khẩu/token trước khi đưa GitHub/video.
+## Timeline gợi ý 4-5 phút phần bạn
 
-## Đoạn quay đề xuất, khoảng 4-5 phút cho phần bạn
-
-| Thời lượng gợi ý | Nội dung | Bằng chứng |
+| Đoạn | Nội dung | Minh chứng |
 |---|---|---|
-| 0:00-0:40 | Giải thích node 1 -> ESP-NOW -> node 2 USB -> PC MQTT CoreIOT | E01_architecture.jpg, E02_hardware.jpg |
-| 0:40-1:30 | Thay đổi độ ẩm đất; local dashboard và CoreIOT cùng nhận mẫu thật | E03_local_live.png, E04_coreiot_live.png |
-| 1:30-2:20 | Gửi setPump/setFan từ CoreIOT; quay relay và ACK/state tại PC | E05_rpc.png, CSV command có rtt_ms |
-| 2:20-2:50 | Bật/tắt từ local dashboard, xuất CSV; nêu T10 | E06_local_control.png |
-| 2:50-3:20 | Tắt nguồn node 1, chờ >15s; tải tự tắt và lệnh ON bị chặn | E07_failsafe.mp4 |
-| 3:20-4:40 | Quay version 1.0.0, gán package 1.0.1 CoreIOT; trạng thái OTA và reboot đổi version | E08_package.png, E09_ota_before.png, E10_ota_after.png |
+| 0:00-0:40 | Node1 -> ESP-NOW -> node2 -> USB PC -> MQTT CoreIOT | E01_architecture, E02_hardware |
+| 0:40-1:30 | Đổi độ ẩm đất, dữ liệu thật lên local và CoreIOT | E03_local_live, E04_coreiot_live |
+| 1:30-2:20 | RPC CoreIOT điều khiển relay, ACK/state trên PC | E05_rpc, CSV RTT |
+| 2:20-2:50 | Điều khiển local T10, xuất CSV | E06_local_control |
+| 2:50-3:20 | Mất node1 >15s, tải OFF, ON bị chặn | E07_failsafe |
+| 3:20-4:40 | Trên CoreIOT tạo/gán package2.0.1, board tự tải HTTPS và reboot | E08_package, E09_ota_before, E10_ota_after |
 
-Cho demo tổng 5-10 phút của nhóm, điều chỉnh thời lượng để còn phần cảm biến của thành viên 1, RuleChain/cảnh báo/app của thành viên 3. Timeline ở đây là đề xuất, không phải timestamp video đã quay.
+Timeline là kế hoạch, chưa phải timestamp video thực tế. Với demo nhóm5-10 phút, chừa thời gian cho thành viên1 và3.
 
-## Đo thật cho Chương 4
+Khi quay T14, cho thấy không có thao tác upload .bin vào IP board/browser. Thao tác duy nhất về firmware là tạo/gán package trên CoreIOT; tự chờ30s hoặc yêu cầu checkOta. Sau boot phải thấy version2.0.1 và UPDATED trên CoreIOT. Có thể tắt Gateway trong một lần thử để chứng minh board vẫn tự tải/báo cáo; relay sẽ OFF do mất heartbeat theo thiết kế.
 
-1. Làm ít nhất 10 lệnh CoreIOT bật/tắt khi cảm biến đang online, lưu CSV sau đó. `rtt_ms` đo từ PC gửi USB đến ACK USB; **không gọi đây là độ trễ toàn tuyến cloud**. Đo cloud end-to-end bằng quay cùng màn hình thao tác và relay hoặc timestamp đồng bộ ở hai đầu.
-2. Thử bơm tối đa 30s, mất cảm biến 15s, mất heartbeat10s; ghi thời gian thực tế min/mean/max qua nhiều lần. Ngưỡng là cấu hình, chưa phải số đo.
-3. OTA ít nhất 3 lần giữa hai version khác nhau, lấy thời điểm bắt đầu tải tới state version mới trong history. Muốn quay lại 1.0.0 thì gán gói title đúng version1.0.0; không dùng lại một version để chỉ định hai nội dung khác nhau.
-4. Kiểm tra mất Internet: telemetry outbox tăng, hồi mạng gửi bù với timestamp lúc PC nhận. Chỉ hiển thị/truyền dữ liệu thật, không chạy demo cloud.
-5. Không tính tỷ lệ mất ESP-NOW bằng `seq` tại receiver. Code sender gốc chưa có sequence truyền nên cần đếm độc lập từ log sender và receiver trên cùng khoảng đo, hoặc thống nhất với thành viên 1 mở rộng ở giai đoạn khác.
+## Đo thật cho Chương4
 
-Mẫu điền số đo trống: `measurement_template.csv`. Điền sau khi đo; không dùng số giả. Trong báo cáo tự đánh giá, chỉ tick Done khi đã có bằng chứng tương ứng. T14 hiện áp dụng node 2, không khẳng định node 1 đã được OTA.
+1. Ít nhất10 lệnh điều khiển và thống kê USB command/ACK RTT từ CSV. RTT này không phải độ trễ cloud toàn tuyến; đo toàn tuyến riêng bằng timestamp/đo video.
+2. Lặp mất sensor15s, mất heartbeat10s, bơm tối đa30s. Ngưỡng là thiết kế, số đo cần lấy từ lab.
+3. OTA ít nhất3 lần giữa các package2.x khác version. Lấy thời gian từ DOWNLOADING đến boot mới/UPDATED trên CoreIOT. Giữ nguyên version cho một nội dung file, không đổi binary dưới cùng version.
+4. Thử token sai, SHA/size sai, mất Wi-Fi giữa tải, package1.x cũ. Kiểm tra không commit image lỗi.
+5. Kiểm tra mất Internet Gateway: outbox tăng và gửi bù đúng timestamp cũ sau hồi mạng.
+6. Không suy ra ESP-NOW packet loss chỉ từ seq receiver: sender gốc chưa có sequence phát. Cần đếm độc lập sender/receiver cùng khoảng đo.
 
-## Nội dung cần bạn giải thích khi vấn đáp
+Điền measurement_template.csv bằng số thật. Không tick Done trước khi có ảnh/log/video tương ứng. T14 áp dụng node2; chưa OTA node1.
 
-- Vì sao Gateway nằm trên PC (đúng T08), ESP32 node 2 chỉ bridge/actuator?
-- Vì sao packet phải giữ đúng 12 byte, và MAC node 2 phải khớp đích hardcode?
-- Vì sao ESP-NOW và Wi-Fi cần cùng kênh, channel khác band thế nào?
-- Vì sao callback ESP-NOW chỉ đưa queue, không làm MQTT/HTTP/Serial blocking?
-- RPC requestId và serial id khác nhau; ACK GPIO khác MQTT publish ACK.
-- Vì sao QoS1 cần SQLite outbox, có thể gửi trùng và không lưu ON để phát lại sau restart?
-- Vì sao cần hai app partition, SHA256 hai lần và xác nhận version sau boot?
-- Hạn chế: OTA LAN HTTP, chưa signed image/rollback tự động; node 1 có thể lặp DHT cũ nếu đọc lỗi.
+## Vấn đáp và công khai AI
 
-## Công khai AI
+Giải thích Gateway ở PC/T08; packet12byte/MAC/kênh; callback queue; RPC và USB ACK; SQLite/QoS1; hai app partition; HTTPS trust roots/clock; checksum trước commit; marker NVS và xác nhận version sau boot; task GPIO xác nhận OFF trước ghi flash.
 
-Theo quy định đề bài, ghi rõ đã dùng AI hỗ trợ đọc yêu cầu, thiết kế phần Gateway/actuator/OTA, viết mã, test và tài liệu. Thành viên chịu trách nhiệm đọc hiểu, ghép phần cứng, kiểm tra instance CoreIOT, thực hiện đo/video và xác nhận kết quả. Không tự nhận đã thử phần cứng trong phiên tạo mã này.
+Hạn chế: chưa ký firmware, NVS chưa mã hóa, chưa tự rollback app mới lỗi; Wi-Fi mất cần reboot để bật lại OTA; DHT cũ ở node1 có thể lặp nếu đọc lỗi. Code/thư viện và AI cần được khai báo theo đề bài; thành viên tự đọc hiểu, ghép phần cứng, đo và chịu trách nhiệm kết quả.

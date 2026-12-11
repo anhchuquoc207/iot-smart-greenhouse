@@ -1,103 +1,113 @@
 # BÁO CÁO PHẦN THÀNH VIÊN 2
 
-Smart Greenhouse - IoT Gateway, local interface and OTA
+Smart Greenhouse - Gateway PC, giao diện tại chỗ và CoreIOT pull OTA
 
-Ngày bàn giao: 04/12/2026. Phạm vi: T08, T10, T14 và phần node 2 phục vụ tích hợp. Tài liệu bổ sung để ghép vào IoTReport_Template.docx của nhóm; không thay báo cáo tổng, phân công/tỷ lệ đóng góp, thông tin sinh viên hay liên kết video/GitHub thực tế. Những mục chưa có thử nghiệm lab được ghi rõ, không tự chấm Done.
+Cập nhật: 11/12/2026. Phạm vi T08, T10, T14 trên node 2. Tài liệu này để ghép vào báo cáo nhóm theo mẫu, chưa thay báo cáo tổng hoặc minh chứng thực nghiệm. Phần OTA v2 được đổi theo yêu cầu giảng viên: board tự tải firmware từ CoreIOT.
 
-## 1.3-1.5. Mục tiêu, tính năng và phạm vi
+## 1.3-1.5. Mục tiêu và tính năng
 
-Phần thành viên 2 xây dựng Gateway trên PC/Raspberry Pi để tập trung dữ liệu, kết nối CoreIOT và phân phối lệnh điều khiển. Gateway có giao diện tại chỗ để người vận hành theo dõi nhà kính, thao tác tải và xem tình trạng kết nối. Firmware node 2 hỗ trợ cập nhật qua Wi-Fi từ gói firmware do CoreIOT quản lý.
+Thành viên 2 cung cấp Gateway PC/Raspberry Pi để tập trung dữ liệu, kết nối CoreIOT, phân phối lệnh điều khiển và giám sát tại chỗ. Node 2 nhận ESP-NOW và điều khiển relay; phiên bản v2 tự kiểm tra, tải và cài firmware trực tiếp từ CoreIOT qua HTTPS.
 
-| Mã | Tính năng có thể kiểm chứng | Liên hệ công nghệ |
+| Mã | Tính năng có thể kiểm chứng | Công nghệ |
 |---|---|---|
-| F04 | Nhận gói cảm biến từ node 1 tại node 2, chuyển USB lên PC, lưu đệm và publish MQTT CoreIOT | T06 phối hợp, T08 |
-| F05 | Nhận RPC CoreIOT, gửi xuống node 2 và trả kết quả sau ACK | T08 |
-| F06 | Hiển thị số liệu/biểu đồ, điều khiển bơm/quạt tại PC và xuất lịch sử CSV | T10 |
-| F07 | Tải gói được gán trên CoreIOT, kiểm tra SHA256, ghi phân vùng mới qua Wi-Fi và xác nhận version sau boot | T14 |
-| F08 | Tắt tải khi mất cảm biến/Gateway và giới hạn thời gian bơm | Hỗ trợ vận hành T08 |
+| F04 | Node 2 nhận gói cảm biến, chuyển USB tới PC; PC lưu đệm và gửi MQTT CoreIOT | T06 phối hợp, T08 |
+| F05 | Nhận RPC CoreIOT, chuyển xuống node 2, trả kết quả sau ACK | T08 |
+| F06 | Hiển thị số liệu/biểu đồ, điều khiển tại PC và xuất CSV | T10 |
+| F07 | ESP32 tự đọc gói được gán, tải firmware từ CoreIOT, kiểm tra SHA256 và xác nhận boot version mới | T14 |
+| F08 | Tắt tải khi mất sensor/Gateway, giới hạn thời gian bơm, tắt tải trước OTA | Hỗ trợ T08/T14 |
 
-Các ngưỡng thiết kế là: heartbeat PC 2s, timeout Gateway 10s, timeout cảm biến 15s, thời gian bơm tối đa 30s, ACK command timeout tại PC 4s. Đây là cấu hình cần đo kiểm, không phải kết quả thực nghiệm. OTA mới áp dụng node 2. Node 1 gốc chưa có OTA, timestamp nguồn hay số thứ tự gói phát.
+Các ngưỡng thiết kế: heartbeat 2s, timeout Gateway 10s, sensor 15s, bơm tối đa 30s, USB ACK 4s, poll OTA khoảng 30s. Đây là cấu hình cần đo kiểm, không phải kết quả đo phần cứng.
 
 ## 2.1. Kiến trúc hệ thống
 
-Node 1 đo DHT20 và độ ẩm đất, truyền ESP-NOW đến node 2. Node 2 nhận gói, đưa vào queue và chuyển JSON một dòng qua USB. Chương trình Gateway trên PC ghi SQLite, cung cấp giao diện localhost và kết nối CoreIOT qua MQTT. Lệnh đi theo chiều ngược lại từ CoreIOT hoặc từ giao diện PC tới relay node 2. Gói OTA đi từ CoreIOT qua HTTPS tới PC, rồi từ PC qua Wi-Fi HTTP tới ESP32; USB vẫn dùng cho data và xác nhận boot.
+Node 1 đo cảm biến và gửi ESP-NOW; node 2 nhận, đưa vào queue, chuyển JSON một dòng qua USB. PC Gateway ghi SQLite, cung cấp giao diện localhost và kết nối CoreIOT MQTT. RPC từ CoreIOT hoặc giao diện PC được chuyển qua USB tới relay node 2.
 
-Gateway theo tiêu chí T08 nằm trên PC, còn ESP32 node 2 là bộ thu/chấp hành. Cách tách này cho phép giữ nguyên code thành viên 1 và phát triển lưu trữ/giao diện trên Python. Chưa triển khai đồng bộ Gateway API của T15 hoặc AI T09.
+Luồng firmware riêng: chính ESP32 node 2 kết nối HTTPS tới CoreIOT để đọc shared attributes, tải file .bin và báo cáo trạng thái. PC không tải hoặc upload firmware xuống board. Node 2 không có endpoint upload /update. Cách này thay luồng cũ PC chuyển tiếp file, phù hợp yêu cầu board tự tải từ server.
 
-## 2.3.2-2.3.3. Lớp truyền thông và Gateway
+Gateway T08 nằm trên PC, ESP32 node 2 là bridge/actuator và OTA client. Một logical device/token CoreIOT được dùng cho PC MQTT và board HTTP. Không triển khai Gateway API T15 hoặc AI T09; ứng dụng N05 thuộc thành viên 3.
 
-Gói ESP-NOW giữ nguyên ABI code gốc: float temp, float hum, int32 soil, tổng 12 byte. Node 2 dùng static_assert kiểm tra kích thước, loại gói sai độ dài, NaN và giá trị vượt miền. MAC STA node 2 được đặt bằng phần mềm thành 24:6F:28:AE:35:12 để khớp peer hardcode của node 1. Không thay file gốc. Địa chỉ này cần duy nhất trên mạng thử nghiệm.
+## 2.3.2-2.3.3. Giao thức và lớp Gateway
 
-ESP-NOW và Wi-Fi phải hoạt động cùng kênh vô tuyến [1]. Node 2 dùng kênh 1; router lab cần cố định Wi-Fi 2.4 GHz kênh 1 để đồng thời nhận sensor và OTA. Khi không kết nối được Wi-Fi hoặc kênh sai, node 2 ngắt Wi-Fi để tiếp tục ESP-NOW kênh 1. Cần đối chiếu kênh thực tế node 1 tại lab vì code gốc chưa tự chọn kênh.
+Packet gốc gồm float temp, float hum và int32 soil, tổng 12 byte. Node 2 kiểm tra kích thước, NaN và miền giá trị trước khi nhận. MAC STA/base được đặt bằng phần mềm thành 24:6F:28:AE:35:12 trước Wi-Fi, rồi đọc lại xác nhận; không ghi eFuse [1]. Địa chỉ này khớp peer hardcode của node 1, giữ nguyên source thành viên 1.
 
-Gateway ánh xạ temp/hum/soil thành temperature/humidity/soil_moisture. Telemetry có timestamp Unix milliseconds do PC gán khi nhận, publish QoS1 tới v1/devices/me/telemetry. SQLite outbox giữ tối đa 10.000 bản ghi và chỉ xóa sau publish ACK; dữ liệu có thể trùng theo ngữ nghĩa at-least-once. Khi đầy, bỏ bản cũ nhất và tăng bộ đếm. Lịch sử giữ 5.000 sự kiện. Không dùng timestamp PC để kết luận độ trễ đo tại cảm biến.
+ESP-NOW/Wi-Fi cùng radio, cần cùng kênh [2]. Node 2 dùng kênh 1; router/AP 2.4 GHz cần cố định kênh 1 và có Internet. Nếu kết nối không thành công/khác kênh, node 2 ngắt Wi-Fi, tiếp tục radio kênh 1 và chờ reboot để dùng lại OTA. Kênh thực tế node 1 cần đối chiếu tại lab vì code gốc chưa tự chọn kênh.
 
-## 3.1-3.3. Firmware node 2 và phần cứng
+PC ánh xạ temp/hum/soil sang temperature/humidity/soil_moisture, gán timestamp Unix milliseconds khi nhận, publish QoS1 tới v1/devices/me/telemetry. SQLite outbox giữ tối đa 10.000 bản ghi, chỉ xóa sau publish ACK; có thể gửi trùng theo at-least-once. Khi đầy, bỏ bản cũ nhất và tăng bộ đếm. History giữ 5.000 sự kiện. Timestamp PC không chứng minh độ trễ đo tại sensor.
 
-Firmware mới dùng ESP32-S3, PlatformIO espressif32 6.9.0, Arduino core 2.0.17 và ArduinoJson 6.21.5. GPIO5 điều khiển relay bơm, GPIO6 điều khiển relay quạt, mặc định active LOW. Đây là sơ đồ tham khảo, cần xác nhận chân trống trên bo thật. Dùng relay có đầu vào tương thích 3.3 V và nguồn tải riêng; không cấp bơm từ GPIO.
+## 3.1-3.3. Firmware và phần cứng node 2
 
-Callback ESP-NOW chỉ kiểm tra packet và đưa mẫu vào FreeRTOS queue 16 phần tử. Vòng lặp chính xử lý serial, phát telemetry/state và kiểm tra điều kiện tự tắt. Việc này tránh thực hiện thao tác mạng hoặc in log chặn lâu trong callback Wi-Fi. Bơm bắt đầu tính giới hạn khi chuyển OFF sang ON; lệnh ON lặp trong cùng chu kỳ không gia hạn timer.
+Cấu hình dùng ESP32-S3, flash tối thiểu 4 MB, espressif32 6.9.0, Arduino core 2.0.17 và ArduinoJson 6.21.5. GPIO5 điều khiển relay bơm, GPIO6 relay quạt, active LOW; cần xác nhận chân/mức kích trên bo thật. Tải dùng nguồn phù hợp riêng, không cấp từ GPIO.
 
-Trước khi bật GPIO, firmware đặt latch về mức relay OFF. Tải không lưu trạng thái bật qua reboot. Khi mất cảm biến hơn 15s hoặc mất heartbeat PC hơn 10s, cả hai tải tắt. Trong bảo trì OTA, tải luôn OFF và từ chối ON. ACK chỉ xác nhận trạng thái điều khiển GPIO; chưa có cảm biến dòng/lưu lượng để xác nhận tải cơ học.
+Callback ESP-NOW chỉ kiểm tra packet và đẩy queue 16 mẫu. Vòng chính xử lý serial, GPIO, cảm biến, state và các timeout. Task HTTPS OTA chạy riêng, nên tác vụ mạng không chặn xử lý heartbeat hoặc giới hạn thời gian bơm.
 
-## 3.4. IoT Gateway và giao diện T10
+Latch GPIO được đặt OFF trước khi bật chân output; không lưu trạng thái tải ON qua reboot. Mất sensor 15s hoặc heartbeat PC 10s thì hai tải OFF. Bơm tự OFF sau 30s; ON lặp trong một chu kỳ không gia hạn timer. Trước ghi flash, task OTA bật maintenance và đợi vòng chính xác nhận cả hai GPIO đã OFF. Trong maintenance chặn ON, vẫn nhận allOff.
 
-Gateway viết bằng Python 3.10 trở lên, pyserial 3.5 và paho-mqtt 2.1.0 [2]. Các tác vụ USB, MQTT, publish outbox, xử lý lệnh, OTA và web chạy tách để callback MQTT không chờ USB ACK. Lệnh setPump/setFan dùng params boolean; allOff tắt toàn bộ; getState trả snapshot kèm cờ freshness. Topic RPC request/response theo Device MQTT API [3].
+## 3.4. Gateway PC và giao diện T10
 
-Gateway tạo id serial riêng, liên hệ ACK theo id rồi mới trả RPC response. Hết 4s là kết quả chưa xác định, không báo bật thành công. Lệnh retained bị từ chối, lệnh đợi queue quá 5s bị hủy, 256 requestId gần nhất được ghi nhớ trong phiên để tránh xử lý trùng. Lệnh ON không lưu để phát lại sau restart.
+Gateway dùng Python, pyserial 3.5 và paho-mqtt 2.1.0 [3]. USB, MQTT, outbox, RPC và HTTP dashboard chạy tách. RPC theo Device MQTT API [4]: setPump/setFan dùng params boolean, allOff tắt tải, getState lấy snapshot, checkOta đánh thức board kiểm tra CoreIOT sớm.
 
-Giao diện tiếng Việt tại 127.0.0.1:8765 hiển thị nhiệt độ, độ ẩm không khí/đất, biểu đồ gần đây, trạng thái node/CoreIOT, điều khiển, tiến trình OTA và xuất CSV. Giao diện chỉ bind localhost, có kiểm tra Host/CSRF cho thao tác. Khi dữ liệu cũ, giao diện khóa ON và đánh dấu trạng thái chưa xác định khi mất node. Đây là T10 trên PC; không thay ứng dụng di động N05 của thành viên 3.
+PC tạo id serial và đợi ACK tối đa 4s trước trả kết quả. Timeout là chưa biết kết quả, cần đọc state mới. ACK chỉ xác nhận GPIO logic, chưa có phản hồi dòng/lưu lượng. Retained RPC bị từ chối; lệnh đợi queue quá 5s bị hủy; nhớ 256 requestId gần nhất trong phiên; không lưu ON để phát lại sau restart.
 
-## 3.6.3. Cập nhật firmware OTA T14
+Dashboard tiếng Việt tại 127.0.0.1:8765 hiển thị môi trường, biểu đồ, kết nối, tải, firmware/OTA và CSV. Kiểm tra Host/CSRF cho thao tác. Trong v2, fw_state từ board được dùng hiển thị và lưu history cục bộ; PC không phát lại tiến trình OTA cũ qua outbox vì board đã báo trực tiếp bằng HTTPS.
 
-Thiết bị được nạp 1.0.0 lần đầu bằng USB. Script provision nhập Wi-Fi và sinh mật khẩu OTA, lưu chúng trong NVS ESP32 và config.local.json trên PC. Hai image 1.0.0/1.0.1 giữ cấu hình này qua OTA. Bảng phân vùng có app0/app1, mỗi phân vùng 0x1E0000 byte, cùng NVS và otadata, nằm trong vùng 4 MB đầu flash.
+## 3.6.3. CoreIOT pull OTA T14
 
-CoreIOT gán package title greenhouse-node2, version 1.0.1, SHA256 cho logical device của Gateway. Shared attributes fw_title, fw_version, fw_size, fw_checksum và fw_checksum_algorithm được Gateway đọc theo API nền tảng [4]. Gateway chỉ bắt đầu khi đúng title, khác version đang chạy và node online/OTA ready. Tệp được tải qua HTTPS Device Firmware API [5], kiểm tra kích thước, SHA256 và byte đầu ESP image.
+Nạp bootstrap node2_v1 version 2.0.0 bằng USB. Script provision nhập SSID/password, URL HTTPS mặc định https://app.coreiot.io và DEVICE access token, ghi một JSON NVS rồi xác nhận configuration_id sau reboot. Wi-Fi cũ của v1 có thể được đọc để chuyển đổi, nhưng cần provision v2 để lưu CoreIOT/token. Không dùng token/mật khẩu tài khoản trong source công khai.
 
-PC chuyển firmware.bin ứng dụng bằng HTTP multipart qua LAN tới /update của node 2, có Basic Auth và header hash/size/title. ESP32 xác thực, tắt tải và ghi vào phân vùng app chưa chạy bằng Update API [6]. Firmware tính lại SHA256 trước Update.end; sai hash, thiếu byte hoặc upload bị hủy thì không commit. Sau phản hồi accepted, node reboot. Gateway chờ state serial có đúng version mục tiêu tối đa 60s trước khi phát UPDATED.
+Cả hai image nhúng bundle CA công khai Mozilla/certifi. HTTPS xác minh chain/hostname/thời hạn, không dùng setInsecure, không fallback HTTP và không theo redirect. Đồng hồ được lấy qua SNTP hoặc Unix time từ USB Gateway. Khi có CA riêng, bổ sung CA và rebuild.
 
-Trạng thái được ghi telemetry gồm DOWNLOADING, DOWNLOADED, VERIFIED, UPDATING, UPDATED hoặc FAILED kèm lỗi. Accepted không đủ để chứng minh cập nhật hoàn tất. T14 cần quay gói CoreIOT, version trước/sau và node hoạt động sau reboot. Chưa có chứng minh vật lý cho các bước này trong phiên tạo mã.
+Người vận hành tạo package loại Firmware trên CoreIOT: title greenhouse-node2, version 2.0.1, file application firmware.bin của node2_v2, checksum SHA256; gán đúng device. Board dùng HTTP Device API [5] để GET shared attributes fw_title/fw_version/fw_size/fw_checksum/fw_checksum_algorithm, khoảng mỗi 30s. Metadata 1.x bị từ chối để tránh quay lại luồng cũ.
+
+Khi khác version đang chạy và đúng metadata, ESP32 tự GET /api/v1/TOKEN/firmware?title=...&version=... từ CoreIOT, đọc stream và ghi staging partition. Kiểm tra magic, đúng số byte, giới hạn phân vùng và SHA256 trước khi chọn image. Không tải toàn bộ file vào RAM; HTTPClient xử lý cả chunked body [6].
+
+Hai app partition dùng 0x1E0000 byte mỗi vùng, cùng NVS/otadata. Sau xác minh, ghi marker mục tiêu vào NVS, báo UPDATING và Update.end để chọn image cho lần boot sau. Marker/current version phải khớp mới báo UPDATED qua HTTP telemetry; xóa marker sau khi CoreIOT chấp nhận báo cáo. Mismatch sau boot không tự lặp cùng gói, cần sửa package/provision/recovery.
+
+Board báo DOWNLOADING, DOWNLOADED, VERIFIED, UPDATING, UPDATED hoặc FAILED/fw_error trực tiếp tới CoreIOT. PC không phải máy chủ firmware hay bên upload. Node có thể cập nhật khi Gateway tắt, còn relay tự OFF do mất heartbeat theo chính sách điều khiển.
 
 ## 4.1-4.3. Kiểm thử và đo lường
 
-Bộ unittest trên PC đã kiểm tra dữ liệu sai/NaN, boolean lệnh, stale data, SQLite bền qua restart/giới hạn dung lượng, giao thức HTTP dashboard/CSRF/CSV, serial command/ACK giả lập, MQTT topic/shared attributes giả lập và SHA256/metadata/multipart OTA. Kết quả cụ thể được lưu trong validation.json và test-results.txt đi kèm. Các test dùng mock/thiết bị giả, không chứng minh ESP-NOW, GPIO, Wi-Fi hay CoreIOT thật.
+Kiểm thử phần mềm hiện gồm 21 unittest cho dữ liệu/boolean/freshness, SQLite bền/giới hạn, HTTP dashboard/CSRF/CSV, serial ACK, MQTT transport, payload/provision sau reboot, loại firmware cũ, state OTA từ board và CA bundle. Test MQTT dùng thư viện Paho thật với wire peer cục bộ, không phải CoreIOT thật.
 
-| Hạng mục | Trạng thái bàn giao | Minh chứng cần thêm |
+Bộ kiểm tra C++ dùng chính ota_policy.h của firmware để thử HTTPS origin, metadata version/title/size/hash và nhận stream đủ/thiếu/thừa/sai magic. Build hai environment và kiểm tra firmware image được thực hiện trên PC.
+
+HTTPS app.coreiot.io đã được kiểm tra từ PC bằng cùng nguồn CA: endpoint attributes trả 401 với token giả. Điều này chỉ xác nhận kết nối HTTPS/API công khai, không chứng minh token thật, driver TLS ESP32, flash/relay hoặc OTA vật lý.
+
+| Hạng mục | Đã kiểm tra trên PC | Cần minh chứng tại lab |
 |---|---|---|
-| T08 Gateway | Mã nguồn và kiểm thử PC | Sensor thật lên CoreIOT và RPC xuống relay |
-| T10 giao diện tại PC | Mã nguồn, endpoint HTTP được test | Ảnh giao diện với dữ liệu thật và thao tác tải |
-| T14 OTA node 2 | Mã nguồn, kiểm tra image và build | Gán package CoreIOT, truyền Wi-Fi và boot version mới |
+| T08 | Mã nguồn, USB/ACK giả lập, MQTT wire test, outbox | Sensor thật lên cloud, RPC xuống relay |
+| T10 | HTTP endpoint, JS syntax, CSV và thao tác qua API | Ảnh giao diện dữ liệu thật và tải |
+| T14 | Native policy/stream, build, provisioning và trạng thái | Board tự HTTPS tải package được gán, boot version mới |
 
-Đo USB RTT ít nhất 10 lệnh bằng rtt_ms trong CSV; tách riêng với độ trễ cloud-to-actuator cần đo toàn tuyến. Lặp OTA ít nhất 3 lần và tính mean/min/max từ thời điểm bắt đầu tải tới boot mới. Thử mất sensor, heartbeat, Internet, sai hash và sai mật khẩu OTA. Điền measurement_template.csv sau khi đo; hiện chưa có số đo vật lý để báo cáo.
+Đo USB RTT ít nhất 10 lệnh, tách với độ trễ cloud toàn tuyến. OTA lặp ít nhất 3 lần giữa các package2.x khác version, đo từ bắt đầu tải đến boot/UPDATED. Thử token sai, hash/size sai, mất Wi-Fi và timeout tải. Điền measurement_template.csv bằng số đo thật, không dùng ngưỡng thiết kế hay dữ liệu demo thay thực nghiệm.
 
-## 5.1-5.3. Kết quả, hạn chế và hướng phát triển
+## 5.1-5.3. Kết quả và hạn chế
 
-Phần bàn giao có firmware mới node 2, Gateway PC, giao diện tại chỗ, OTA coordinator, test và hướng dẫn tích hợp; giữ nguyên source thành viên 1. Chưa thể tự kết luận hoàn thành thực nghiệm do không truy cập bo mạch và tài khoản CoreIOT thật trong phiên. Giao diện và toàn bộ luồng thực tế cần được nghiệm thu tại lab.
+Bản mới có Gateway/T10, radio/actuator và OTA client trực tiếp CoreIOT; source node 1 giữ nguyên. Chưa truy cập board/device token thật trong phiên này nên chưa kết luận hoàn tất thực nghiệm hoặc bảo đảm điểm T14. Điểm cần minh chứng theo yêu cầu giảng viên.
 
-Mã nguồn hiện chưa ký số firmware, chưa có tự rollback sau khi app mới boot lỗi, chưa mã hóa NVS; Basic Auth LAN không thay HTTPS. Dùng mạng lab WPA2 riêng, không mở port Internet. Bản gốc node 1 có thể giữ DHT cũ khi đọc lỗi và không có sequence phát nên không thể suy ra packet loss chính xác chỉ từ log receiver. Nếu Wi-Fi node 2 mất kết nối, cần reboot để bật lại OTA; luồng USB/ESP-NOW vẫn giữ kênh 1.
+Chưa có firmware ký số, mã hóa NVS hay tự rollback app mới boot lỗi; cần USB recovery. SHA256 không thay chữ ký. Mất Wi-Fi cần reboot để bật lại OTA; board cần Internet/giờ đúng/CA phù hợp. Node 1 có thể lặp DHT cũ khi đọc lỗi, chưa có sequence phát/timestamp nguồn nên không suy packet loss chính xác chỉ từ receiver. T01 yêu cầu I2C trên Tasmota trong đề chính thức; nhóm cần xác nhận vì node 1 dùng Arduino.
 
-T01 trong đề chính thức yêu cầu I2C trên Tasmota, trong khi node 1 dùng Arduino; nhóm cần hỏi giảng viên trước khi nhận điểm T01. Đây không phải phần đã được sửa. Có thể mở rộng chữ ký image, secure boot, rollback, timestamp/sequence/cờ sensor validity và cơ chế đồng bộ Gateway T15 ở giai đoạn sau.
+## 6.1-6.4. Cài đặt và vận hành
 
-## 6.1-6.4. Mã nguồn và vận hành
+Source mới nằm ở firmware/node_actuator, gateway và docs/member2. README_MEMBER2.md có hướng dẫn build/flash2.0.0, provision URL/token, tạo package2.0.1, MQTT config và demo. Không commit secrets.h, config.local.json hoặc dữ liệu runtime. Bundle CA công khai cần có để build.
 
-Phần mới đặt ở firmware/node_actuator, gateway và docs/member2. README_MEMBER2.md có lệnh tạo môi trường, build/flash, provision Wi-Fi, cấu hình COM/token/CoreIOT, chạy thật và demo. Không commit secrets.h, config.local.json hay dữ liệu runtime. Dùng cùng một CoreIOT logical device/token cho telemetry, RPC và package OTA node 2.
+Chạy python gateway/main.py --demo để thử offline; cloud/OTA bị tắt, database riêng. Chạy thật bỏ --demo, cấu hình MQTT theo Connectivity của lớp và COM đúng. node2.ota_enabled trong config PC là giá trị provision xuống NVS; muốn đổi trên board phải provision lại. Giao diện PC chỉ localhost, không thay app N05.
 
-Chạy python gateway/main.py --demo để thử offline; chế độ này luôn tắt cloud/OTA và lưu database riêng. Chạy thật bỏ --demo, bật coreiot.enabled và node2.ota_enabled trong config local sau khi xác nhận Wi-Fi. Nhóm ghép dashboard/RuleChain/app theo INTEGRATION.md; chỉ tự đánh giá Done sau khi hoàn tất bằng chứng ở DEMO_CHECKLIST.md. Repository/video/class/group/student ID và tỷ lệ đóng góp phải do nhóm điền bằng thông tin thực tế.
+Gán package trên CoreIOT rồi chờ board tự poll hoặc dùng checkOta. Không upload firmware qua IP board/browser. Báo cáo nhóm cần tự điền danh tính/lớp/nhóm, tỷ lệ đóng góp, GitHub/video và ảnh/log thật theo DEMO_CHECKLIST.md.
 
 ## Tài liệu tham khảo
 
-[1] Espressif Systems, ESP-NOW, ESP-IDF Programming Guide. https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html (truy cập 04/12/2026).
+[1] Espressif Systems, Custom Base MAC. https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-reference/system/system.html#custom-base-mac (truy cập 11/12/2026).
 
-[2] Eclipse Foundation, Paho MQTT Python Client API. https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html (truy cập 04/12/2026).
+[2] Espressif Systems, ESP-NOW. https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html (truy cập 11/12/2026).
 
-[3] ThingsBoard, MQTT RPC API. https://thingsboard.io/docs/reference/mqtt-api/rpc/ (truy cập 04/12/2026).
+[3] Eclipse Foundation, Paho MQTT Python client. https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html (truy cập 11/12/2026).
 
-[4] ThingsBoard, MQTT Attributes API. https://thingsboard.io/docs/reference/mqtt-api/attributes/ (truy cập 04/12/2026).
+[4] ThingsBoard, MQTT RPC API. https://thingsboard.io/docs/reference/mqtt-api/rpc/ (truy cập 11/12/2026).
 
-[5] ThingsBoard, HTTP Device API. https://thingsboard.io/docs/reference/http-api/ (truy cập 04/12/2026).
+[5] ThingsBoard, HTTP Device API và OTA. https://thingsboard.io/docs/reference/http-api/ ; https://thingsboard.io/docs/user-guide/ota-updates/ (truy cập 11/12/2026).
 
-[6] Espressif Systems, Arduino-ESP32 2.0.17 OTA Web Updater example. https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/Update/examples/OTAWebUpdater/OTAWebUpdater.ino (truy cập 04/12/2026).
+[6] Espressif Systems, Arduino-ESP32 2.0.17 HTTPClient. https://github.com/espressif/arduino-esp32/tree/2.0.17/libraries/HTTPClient (truy cập 11/12/2026).
 
-## Phụ lục: nguồn tái sử dụng và AI
+## Phụ lục: tái sử dụng và AI
 
-Tái sử dụng: firmware/node_sensor của thành viên 1 được giữ nguyên; đối chiếu SHA256 theo member2-original-sha256.json và tools/member2_snapshot.py tại Assignmen. Code Gateway, bridge/actuator, OTA coordinator, giao diện và test là phần mới được tạo với AI hỗ trợ. API và thư viện tham khảo từ nguồn chính thức [1]-[6]. Thành viên 2 có trách nhiệm đọc hiểu, kiểm tra tích hợp ở lab, thực hiện đo/video và giải thích khi vấn đáp theo quy định đề bài.
+Tái sử dụng firmware/node_sensor của thành viên 1, giữ nguyên file gốc và kiểm tra SHA256 bằng snapshot trong Assignmen. Phần Gateway, node2, OTA, giao diện/test/tài liệu được phát triển với AI hỗ trợ. Nguồn API/thư viện và CA được ghi ở tài liệu và certs/README.md. Thành viên chịu trách nhiệm đọc hiểu, ghép thiết bị, đo/video thật và giải thích phần mình khi vấn đáp.

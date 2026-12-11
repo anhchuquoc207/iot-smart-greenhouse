@@ -1,62 +1,69 @@
-# OTA node 2 từ CoreIOT
+# OTA v2: ESP32 tự tải trực tiếp từ CoreIOT
 
-## Chuẩn bị
+Luồng được đổi theo yêu cầu “Dùng CoreIoT, để board tự tải về”. Node 2 tự GET shared attributes/file firmware và POST trạng thái qua HTTPS Device API; PC không chuyển tiếp file .bin, board không có trang upload /update.
 
-1. Build hai environment `node2_v1` và `node2_v2`; nạp `node2_v1` bằng USB **vào node 2**. Code node 1 giữ nguyên.
-2. Chạy `gateway/provision.py --port COMx` để lưu Wi-Fi/OTA password. Node 2 và PC cùng LAN có thể liên lạc, router 2.4 GHz cố định kênh 1. Giữ dây USB cho data/heartbeat/ACK; dữ liệu cập nhật firmware sẽ truyền qua Wi-Fi.
-3. Chạy Gateway thật, xác nhận local dashboard báo `greenhouse-node2 / 1.0.0`, IP và OTA ready. Cấu hình `node2.base_url` khớp IP, mật khẩu từ provision đã lưu. Bật `coreiot.enabled` và xác nhận telemetry trên device CoreIOT. Đặt `node2.ota_enabled:true` để cho phép cài gói được gán từ CoreIOT.
+## Chuyển từ firmware cũ
 
-## Tạo và gán gói firmware
+1. Dừng Gateway/Serial Monitor và nạp node2_v1 **2.0.0 qua USB** vào node 2. Chạy build cả hai environment để có 2.0.1.
+2. Chạy python gateway/provision.py --port COMx. Nhập Wi-Fi 2.4 GHz kênh 1, https://app.coreiot.io và token của device CoreIOT.
+3. Giữ USB để thấy trạng thái trên PC; kiểm tra ota_mode=coreiot_http_pull, ota_configured=true, wifi_ready=true, current_fw_version=2.0.0.
+4. Bỏ gán các package 1.x cũ. V2 chỉ nhận version 2.x đúng title và SHA256. Đặt version khác khi đổi nội dung file.
 
-Trên CoreIOT của lớp, mở mục OTA/Firmware packages (tên menu tùy bản triển khai), tạo package loại Firmware:
+Cấu hình được lưu NVS. Không còn OTA password/base_url upload trên LAN; IP của board không phải đích chuyển firmware. provision.py từ chối firmware 1.x để tránh cấu hình nhầm giao thức. node2.ota_enabled trong config PC là giá trị dùng khi provision; chạy lại provision để thay cờ lưu trên board.
+
+## Tạo package trên CoreIOT
 
 | Trường | Giá trị |
 |---|---|
-| Title | `greenhouse-node2` |
-| Version | `1.0.1` |
-| File | `firmware/node_actuator/.pio/build/node2_v2/firmware.bin` |
-| Checksum algorithm | `SHA256` |
-| Target | Device đang dùng token của Gateway |
+| Loại | Firmware, upload binary file |
+| Title | greenhouse-node2 |
+| Version | 2.0.1 |
+| File | firmware/node_actuator/.pio/build/node2_v2/firmware.bin |
+| Checksum | SHA256 |
+| Device | Device có access token đã provision vào board |
 
-Không upload `bootloader.bin`, `partitions.bin`, `firmware.elf`, merged/full-flash image hay file node 1. Nếu server tự tính checksum, đối chiếu bằng `Get-FileHash ... -Algorithm SHA256`. Nếu server chỉ cung cấp thuật toán khác, chọn/tạo gói SHA256; code chủ động từ chối MD5. Gán package cho đúng device/profile theo UI; không tự tạo shared attributes khi CoreIOT có cơ chế gán package chuẩn.
+Không dùng file bootloader, partitions, ELF, merged image hay firmware node 1. Lấy đúng size/hash từ build hoặc releases/firmware-metadata.json mới. Mục gán firmware/package có thể khác tên giữa các bản UI CoreIOT; xác nhận shared attributes của device sau khi gán có fw_title, fw_version, fw_size, fw_checksum và fw_checksum_algorithm.
 
-Sau khi gán, shared attributes phải có đủ:
+## Board tự thực hiện
 
-```json
-{
-  "fw_title":"greenhouse-node2",
-  "fw_version":"1.0.1",
-  "fw_size":123456,
-  "fw_checksum_algorithm":"SHA256",
-  "fw_checksum":"64_ky_tu_hex_sha256_thuc_te_cua_file"
-}
-```
+- Mỗi khoảng 30s, ESP32 gửi GET /api/v1/TOKEN/attributes?sharedKeys=fw_title,fw_version,fw_size,fw_checksum,fw_checksum_algorithm tới CoreIOT.
+- Khi có gói 2.x khác version đang chạy, đúng title/size/algorithm/hash, board tắt tải và chờ xác nhận GPIO OFF.
+- ESP32 gửi GET /api/v1/TOKEN/firmware?title=...&version=... tới chính CoreIOT.
+- HTTPClient đọc stream (hỗ trợ cả chunked), kiểm tra magic/kích thước và tính SHA256 trong khi ghi staging partition. File không được giữ toàn bộ trong RAM.
+- Đủ byte, đúng hash mới ghi marker version vào NVS, gọi Update.end và reboot.
+- Sau boot, version thật khớp marker mới báo UPDATED qua POST /api/v1/TOKEN/telemetry cùng current_fw_title/current_fw_version/fw_version. Marker được xóa sau khi server chấp nhận báo cáo.
+- Serial cũng phát tiến trình cho dashboard PC. PC chỉ quan sát; không có hàm tải/upload firmware thay board.
 
-`fw_size` và checksum ở ví dụ phải là số/hash thật của file build. Đây là metadata minh họa, không chép nguyên giá trị mẫu lên server.
+Task mạng chạy riêng để serial/heartbeat và giới hạn bơm tiếp tục hoạt động. Có thể yêu cầu kiểm tra sớm bằng checkOta (không truyền URL/file). Node tự kiểm tra và cập nhật ngay cả khi Gateway PC tắt; relay vẫn OFF khi mất heartbeat PC theo chính sách điều khiển.
 
-## Luồng chạy trong mã nguồn
+## HTTPS và đồng hồ
 
-Gateway subscribe shared attribute updates và request chúng lại mỗi lần MQTT reconnect. Khi có gói khác version đang chạy, đúng title, node online/OTA ready và OTA enabled:
+Firmware nhúng bundle CA Mozilla/certifi công khai. Không có setInsecure hay fallback HTTP; không theo redirect. Node dùng SNTP hoặc Unix time từ USB Gateway để xác minh thời hạn chứng chỉ. PC/lab phải có giờ đúng và node 2 có Internet. Nếu CA riêng của lab, bổ sung CA và rebuild theo certs/README.md.
 
-1. Tải từ `https://<CoreIOT>/api/v1/<token>/firmware?title=...&version=...`. Không theo HTTP redirect, kiểm chứng TLS. Không ghi token/URL bí mật vào log lỗi.
-2. Kiểm tra title, kích thước, byte đầu ESP image, giới hạn phân vùng và SHA256 trước khi chuyển tiếp.
-3. Gửi multipart `POST http://<node2-ip>/update` qua LAN Wi-Fi, Basic Auth admin/OTA password, kèm `X-SHA256`, `X-Firmware-Size`, `X-Firmware-Title`.
-4. Node 2 xác thực, tắt tải, chặn ON, ghi vào phân vùng app không hoạt động. Hash lần nữa trên node. Chỉ sau khi đủ byte và đúng hash, `Update.end()` mới chọn app mới cho lần boot sau.
-5. Node trả accepted, reboot. Gateway chờ state USB cho đúng title/version mới tối đa 60s rồi mới báo `UPDATED`. Accepted một mình chưa được coi là thành công.
+Đã kiểm tra từ PC: HTTPS app.coreiot.io được xác minh bằng cùng nguồn CA, endpoint attributes trả 401 với token giả. Đây không phải kiểm thử token thật hay TLS trên board. Token thực tế nhập cục bộ; không gửi lên chat/GitHub.
 
-Trạng thái ghi telemetry: `DOWNLOADING -> DOWNLOADED -> VERIFIED -> UPDATING -> UPDATED`, hoặc `FAILED` cùng mã lỗi. Retry cùng metadata sau tối thiểu 60s. Khi hủy tải/checksum sai, không chọn app dở dang. Cấu hình Wi-Fi ở NVS được giữ qua OTA. Nếu app mới boot nhưng lỗi logic vẫn cần USB recovery: chưa bật tự rollback dựa vào kiểm tra sức khỏe sau boot và chưa ký số firmware.
+## Ca nghiệm thu
 
-## Ca lỗi phải thử tại lab
-
-| Ca | Kết quả cần quan sát |
+| Ca | Kết quả cần có |
 |---|---|
-| Đúng gói 1.0.1 từ CoreIOT | Version node đổi 1.0.0 -> 1.0.1; fw_state UPDATED sau boot |
-| Sai checksum hoặc size | Không gửi/không commit image; FAILED; version cũ giữ nguyên |
-| Sai password node 2 | HTTP 401, FAILED, không cập nhật |
-| Ngắt Wi-Fi giữa lúc upload | Upload thất bại, app cũ vẫn boot; reboot node để bật lại OTA |
-| Bơm đang ON khi OTA | Tải OFF trước khi ghi flash; sau boot vẫn OFF |
-| Dùng lại cùng version | Không lặp OTA khi current title/version đã khớp |
+| Package 2.0.1 hợp lệ từ CoreIOT | Board tự tải; version 2.0.0 -> 2.0.1; UPDATED sau boot |
+| Hash/size/title/algorithm sai | FAILED; không chọn image chưa xác minh |
+| Package 1.x còn gán | Từ chối metadata, không quay về luồng OTA cũ |
+| Token sai | attributes_http_401/firmware_http_401, version giữ nguyên |
+| Chặn HTTPS/đồng hồ sai | FAILED, không tắt xác minh TLS để lách lỗi |
+| Mất Wi-Fi giữa lúc tải | Hủy ghi/không commit; reboot để bật lại Wi-Fi/OTA |
+| Bơm đang ON khi có update | OFF trước Update.begin; ON bị chặn khi maintenance |
+| Gói đã khớp current version | Không tải/cập nhật lặp |
+| Version trong file không khớp metadata | Chưa báo UPDATED; sửa package, USB recovery/provision lại nếu cần |
 
-HTTP Basic Auth trên LAN không mã hóa; dùng mạng lab riêng có WPA2 và không mở port Internet. SHA256 xác minh dữ liệu, không thay chữ ký/xác thực tác giả. USB cấu hình và MQTT token đều cần giữ cục bộ.
+NVS chưa mã hóa và image chưa ký số; SHA256 không thay chữ ký. A/B staging giúp không chọn image thiếu/sai hash, nhưng chưa bật tự rollback sau khi app mới boot lỗi. Luôn giữ USB recovery.
 
-Tài liệu nền tảng: [ThingsBoard OTA](https://thingsboard.io/docs/user-guide/ota-updates/), [HTTP Device API](https://thingsboard.io/docs/reference/http-api/), [Espressif OTA Web Updater](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/Update/examples/OTAWebUpdater/OTAWebUpdater.ino). Luồng relay từ CoreIOT qua PC tới HTTP OTA trên ESP32 do phần thành viên 2 triển khai; cần chạy chứng minh trên instance CoreIOT thực tế.
+## Nguồn API chính thức
+
+- https://thingsboard.io/docs/reference/http-api/
+- https://thingsboard.io/docs/user-guide/ota-updates/
+- https://github.com/thingsboard/thingsboard/blob/master/common/transport/http/src/main/java/org/thingsboard/server/transport/http/DeviceApiController.java
+- https://github.com/espressif/arduino-esp32/tree/2.0.17/libraries/HTTPClient
+- https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-reference/system/system.html#custom-base-mac
+
+Điểm T14 do giảng viên xét theo chạy thật và minh chứng; code/build không tự bảo đảm điểm.

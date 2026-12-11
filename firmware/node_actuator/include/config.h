@@ -11,10 +11,10 @@ constexpr unsigned SENSOR_TIMEOUT_MS = 15000;
 constexpr unsigned GATEWAY_TIMEOUT_MS = 10000;
 constexpr unsigned PUMP_MAX_ON_MS = 30000;
 constexpr const char *FW_TITLE = "greenhouse-node2";
+constexpr unsigned OTA_POLL_MS = 30000;
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
 #define NODE2_WIFI_SSID ""
 #define NODE2_WIFI_PASSWORD ""
-#define NODE2_OTA_PASSWORD ""
 #endif

@@ -1,0 +1,6 @@
+{
+  "roots": 113,
+  "sha256": "5269d4b9ff533ff0f63533bde2f0bbcfc66fd0dfd57c7719cce61a7f5ebd2fdf",
+  "input_sha256": "bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1",
+  "format": "Arduino-ESP32 2.x / ESP-IDF 4.4 subject-public-key bundle"
+}

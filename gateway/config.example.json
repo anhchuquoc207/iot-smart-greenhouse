@@ -9,13 +9,10 @@
     "tls": true,
     "ca_file": "",
     "token": "",
-    "http_base_url": "https://YOUR_COREIOT_HOST"
+    "http_base_url": "https://app.coreiot.io"
   },
   "node2": {
-    "ota_enabled": false,
-    "base_url": "http://192.168.1.100",
-    "ota_username": "admin",
-    "ota_password": "",
+    "ota_enabled": true,
     "firmware_title": "greenhouse-node2"
   }
 }

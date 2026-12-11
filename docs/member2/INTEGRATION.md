@@ -1,66 +1,60 @@
-# Hợp đồng tích hợp cho thành viên 1 và 3
+# Hợp đồng tích hợp - Gateway và CoreIOT pull OTA v2
 
-## Kiến trúc và trách nhiệm
+## Trách nhiệm
 
-Thành viên 1 giữ nguyên `firmware/node_sensor` và phần cảm biến/ESP-NOW. Thành viên 2 cung cấp `firmware/node_actuator`, Gateway PC, T10 và OTA cho node 2. Thành viên 3 cấu hình device/dashboard/template, RuleChain/cảnh báo CoreIOT và app N05. Phần mới dùng một CoreIOT logical device cho toàn bộ stream của nhà kính. Không bật cờ gateway/T15 chỉ để nhận telemetry; adapter đang dùng Device API.
+Node 1 giữ nguyên code cảm biến/ESP-NOW của thành viên 1. Thành viên 2 làm node_actuator, Gateway Python T08, giao diện PC T10 và OTA T14. Thành viên 3 ghép dashboard/RuleChain/cảnh báo và app N05.
 
-## Telemetry và state
+Một logical device CoreIOT/token được dùng cho PC MQTT telemetry/RPC và board HTTP OTA. HTTPS song song không tạo thêm MQTT client trên board. Gateway chưa dùng Gateway API T15.
 
-| Key | Kiểu | Ý nghĩa |
+## Telemetry
+
+| Key | Ý nghĩa |
+|---|---|
+| temperature | Nhiệt độ °C từ float temp node 1 |
+| humidity | Độ ẩm không khí % từ float hum |
+| soil_moisture | Độ ẩm đất % từ int32 soil |
+| sensor_mac | MAC nguồn ESP-NOW |
+| seq | Số gói nhận tại node 2, không phải sequence phát |
+| node_uptime_ms | millis node 2 khi nhận gói |
+| pump, fan | Trạng thái GPIO logic |
+| sensor_online, node_online | Freshness của mẫu và USB state |
+| actuator_state_known | Chỉ diễn giải trạng thái tải hiện tại khi true |
+| current_fw_title, current_fw_version | Firmware node 2 |
+| fw_state, fw_error, fw_version, ota_mode | Board tự POST qua HTTPS cho tiến trình OTA |
+
+PC publish QoS1 tới v1/devices/me/telemetry với envelope ts/values. Timestamp là Unix milliseconds lúc PC nhận; không phải giờ đo từ node 1. SQLite outbox 10.000 bản ghi, chỉ xóa sau publish ACK, có thể gửi trùng. Khi đầy bỏ bản cũ nhất và tăng bộ đếm. History 5.000 sự kiện, xuất CSV qua T10.
+
+Board là nguồn báo fw_state qua HTTP. PC đọc state/ota event để hiển thị và ghi history cục bộ; không phát lại tiến trình OTA cũ qua outbox, tránh ghi đè UPDATED bằng trạng thái cũ sau mất mạng.
+
+## RPC
+
+CoreIOT -> PC: v1/devices/me/rpc/request/ID.
+PC -> CoreIOT: v1/devices/me/rpc/response/ID.
+
+| Method | Params | Tác dụng |
 |---|---|---|
-| `temperature` | number | Nhiệt độ không khí °C, từ float `temp` node 1 |
-| `humidity` | number | Độ ẩm không khí %, từ float `hum` |
-| `soil_moisture` | number | Độ ẩm đất %, từ int32 `soil` đã quy đổi tại node 1 |
-| `sensor_mac` | string | MAC nguồn ESP-NOW, để đối chiếu đúng node lab |
-| `seq` | integer | Số gói nhận hợp lệ tại node 2 kể từ reboot; không phải sequence phát |
-| `node_uptime_ms` | integer | millis tại node 2 lúc nhận gói, không phải giờ cảm biến |
-| `pump`, `fan` | boolean | Trạng thái GPIO logic trong state mới nhất |
-| `sensor_online`, `node_online` | boolean | Còn dữ liệu mới/còn state USB mới |
-| `actuator_state_known` | boolean | Chỉ diễn giải pump/fan là hiện tại khi true |
-| `current_fw_title`, `current_fw_version` | string | Tên và version từ firmware node 2 |
-| `fw_state`, `fw_error` | string | Tiến trình OTA và mã lỗi |
-| `data_source` | string | `espnow` cho dữ liệu thật; `simulation` chỉ tồn tại ở demo offline |
+| setPump | boolean true/false | Điều khiển relay bơm |
+| setFan | boolean true/false | Điều khiển relay quạt |
+| allOff | null | Tắt cả hai |
+| getState | null | Snapshot trạng thái/freshness |
+| checkOta | null | Đánh thức board kiểm tra CoreIOT sớm; không chuyển file |
 
-Gateway publish QoS1 tới `v1/devices/me/telemetry` dạng:
+Params cho tải phải là boolean JSON, không dùng string/object. PC tạo id USB, đợi ACK tối đa 4s. Timeout là kết quả chưa xác định, cần đọc state mới. ACK xác nhận GPIO, chưa có phản hồi dòng/lưu lượng. Retained RPC bị từ chối; queue >5s bị hủy; ghi nhớ 256 requestId gần nhất trong phiên. Không lưu ON để tự phát lại sau restart.
 
-```json
-{"ts":1796346000000,"values":{"temperature":28.2,"humidity":70,"soil_moisture":25,"data_source":"espnow"}}
-```
+Firmware dùng heartbeat PC 2s, timeout 10s; mẫu sensor timeout 15s; bơm tối đa 30s. Trong OTA maintenance, chặn ON, vẫn nhận allOff. Tắt auto RuleChain khi demo manual. RuleChain cần bỏ telemetry backfill quá cũ, kiểm tra online và đặt cooldown tưới để tránh ON lặp sau mỗi lần bơm tự hết 30s.
 
-Timestamp trên là **ví dụ giao thức**, không phải kết quả đo. `ts` thật là Unix milliseconds tại PC khi nhận, PC cần đồng bộ giờ. QoS1 là at-least-once: có thể gửi trùng sau mất kết nối. SQLite outbox giữ tối đa 10.000 bản ghi, đầy sẽ bỏ bản cũ nhất và dashboard hiển thị bộ đếm. Lịch sử giữ 5.000 sự kiện, xuất CSV từ T10. Timestamp hiện tại không phản ánh độ trễ sensor -> cloud vì node 1 không gửi thời gian đo.
+## USB và cấu hình
 
-## RPC cho dashboard, app và RuleChain
+Gói ESP-NOW gốc giữ nguyên 12 byte float/float/int32. MAC STA/base node 2 được đặt trước Wi-Fi, đọc lại xác nhận; không ghi eFuse. Dùng cùng kênh 1 và chỉ một board mang địa chỉ cố định của nhóm.
 
-Thiết lập dashboard button/switch gửi **server-side two-way RPC**. Params phải là boolean JSON, không phải chuỗi hay object.
+Serial JSON một dòng, giới hạn 2047 byte. configureNetwork chỉ dùng USB bởi provision.py, không expose qua RPC/giao diện. Nó lưu SSID/password, HTTPS origin/token, ota_enabled và configuration_id vào một JSON NVS rồi reboot. Script đối chiếu configuration_id sau boot, từ chối firmware cũ và retry khi task mạng bận. Password/token không xuất hiện trong state/ACK. NVS chưa mã hóa.
 
-```json
-{"method":"setPump","params":true}
-{"method":"setPump","params":false}
-{"method":"setFan","params":true}
-{"method":"setFan","params":false}
-{"method":"allOff","params":null}
-{"method":"getState","params":null}
-```
+Heartbeat có unix_time để khởi tạo clock nếu SNTP chưa thành công. Task HTTPS riêng, không chặn vòng serial/GPIO; task đợi vòng điều khiển xác nhận tải OFF trước khi ghi flash.
 
-Topics:
+## OTA CoreIOT
 
-```text
-CoreIOT -> PC: v1/devices/me/rpc/request/<requestId>
-PC -> CoreIOT: v1/devices/me/rpc/response/<requestId>
-PC -> node2: {"id":"local-id","method":"setPump","params":true}\n
-node2 -> PC: {"type":"ack","id":"local-id","ok":true,"error":"","pump":true,"fan":false}\n
-```
+Board tự poll HTTP shared attributes mỗi 30s và tự GET firmware từ CoreIOT. PC vẫn quan sát metadata MQTT để chẩn đoán, không thực thi chuyển file. Không còn endpoint upload /update, password OTA LAN, base_url node 2 hoặc yêu cầu PC truy cập IP node.
 
-Gateway thêm `rtt_ms` cho thời gian khứ hồi USB command/ACK. `getState` trả snapshot có cờ freshness. ACK xác nhận GPIO logic, chưa có cảm biến dòng/lưu lượng để chứng minh bơm cơ khí hoạt động. Các lỗi thường gặp: `sensor_or_gateway_stale`, `ota_in_progress`, `boolean_required`, `unknown_method`, `serial_disconnected`, `ack_timeout_outcome_unknown`. Khi timeout, kiểm tra state rồi quyết định; không hiển thị đã bật. Gateway từ chối retained RPC, chặn lệnh tồn trong queue >5s, ghi nhớ 256 requestId gần nhất trong phiên chạy để tránh xử lý trùng. Không lưu lệnh điều khiển để tự phát lại sau restart.
+Trình tự package và demo ở OTA_COREIOT.md. Firmware mới 2.0.0/2.0.1; sau chuyển đổi cần nạp bootstrap USB và provision URL/token. Bản 1.x/package cũ bị từ chối. Chỉ dùng file application đúng board/title/version/checksum. Chưa có signed image/automatic rollback.
 
-RuleChain cần chỉ dùng mẫu **mới đang tới**, bỏ gói backfill có `ts` quá cũ và xác nhận node/cảm biến online trước khi phát lệnh ON. Gateway/node còn chặn ON nếu cảm biến cũ. RuleChain gợi ý dùng ngưỡng đất <30% bật, >40% tắt, giới hạn tần suất tưới/cooldown; node luôn giới hạn mỗi lần bơm 30s. Nếu RuleChain cứ gửi ON sau mỗi mẫu khô, bơm có thể bắt đầu chu kỳ mới sau khi timeout; thành viên 3 phải đặt khoảng nghỉ theo kịch bản tưới. Khi manual và auto cùng hoạt động, lệnh đến sau có hiệu lực; nên tắt auto trong lúc demo manual để quan sát rõ.
-
-## Luồng serial khác
-
-Node 2 gửi JSON một dòng `type:telemetry` khi nhận gói và `type:state` mỗi giây. Gateway gửi `{"method":"heartbeat"}` mỗi 2s. Mất heartbeat 10s hoặc mẫu cảm biến 15s sẽ tắt cả hai tải. Không có EEPROM lưu trạng thái bật.
-
-`configureNetwork` chỉ dùng trên USB bởi `provision.py`, không expose qua cloud hay giao diện. Thông tin Wi-Fi và mật khẩu OTA được ghi NVS, giữ nguyên khi thay phân vùng app. Cổng USB là ranh giới tin cậy lab; firmware không mã hóa NVS và chưa có Secure Boot/chữ ký firmware. Tắt nguồn/đóng Gateway trước khi thay dây tải.
-
-## Đối chiếu giao thức thực tế
-
-Các API được triển khai theo tài liệu chính thức ThingsBoard [MQTT attributes](https://thingsboard.io/docs/reference/mqtt-api/attributes/), [MQTT RPC](https://thingsboard.io/docs/reference/mqtt-api/rpc/) và [HTTP device API](https://thingsboard.io/docs/reference/http-api/). Cần xác nhận instance CoreIOT của lớp hỗ trợ các endpoint này. Không có token/tài khoản instance trong dữ liệu đầu vào nên bộ bàn giao chưa kết nối live hay tạo dashboard thay thành viên 3.
+API: https://thingsboard.io/docs/reference/http-api/ và https://thingsboard.io/docs/reference/mqtt-api/rpc/. Cần chạy với device/token thật của CoreIOT lớp để nghiệm thu.

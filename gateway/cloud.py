@@ -1,4 +1,4 @@
-"""CoreIOT device MQTT API adapter and shared-attribute OTA coordinator.
+"""CoreIOT MQTT telemetry/RPC adapter. ESP32 owns all HTTPS OTA transfers.
 
 One logical CoreIOT device represents node 2 and its attached sensor stream.
 This implements T08, not the optional T15 gateway synchronization API.
@@ -10,9 +10,8 @@ import os
 import queue
 import threading
 import time
-from urllib.parse import quote, urlencode, urlsplit
 
-from .core import compact, http_read, upload_firmware, verify_firmware
+from .core import compact, OTA_ACTIVE
 
 FW_KEYS = 'fw_title,fw_version,fw_size,fw_checksum,fw_checksum_algorithm'
 
@@ -27,7 +26,6 @@ class Cloud:
         self.target_lock = threading.Lock()
         self.commands = queue.Queue(maxsize=100)
         self.rpc_results = {}
-        self.last_attempt = ('', 0.0)
 
     def start(self):
         if self.state.demo or not self.settings.get('enabled'):
@@ -47,7 +45,7 @@ class Cloud:
         self.client.on_message = self.on_message
         self.client.connect_async(self.settings['host'], self.settings.get('port', 8883), 30)
         self.client.loop_start()
-        for target in (self.publish_worker, self.command_worker, self.ota_worker):
+        for target in (self.publish_worker, self.command_worker):
             threading.Thread(target=target, daemon=True).start()
 
     def publish(self, topic, value):
@@ -62,7 +60,7 @@ class Cloud:
                           ('v1/devices/me/attributes', 1),
                           ('v1/devices/me/attributes/response/+', 1)])
         self.publish('v1/devices/me/attributes/request/1', {'sharedKeys': FW_KEYS})
-        self.publish('v1/devices/me/attributes', {'gateway_software': 'member2-python-1.0',
+        self.publish('v1/devices/me/attributes', {'gateway_software': 'member2-python-2.0',
                                                 'firmware_target': 'greenhouse-node2'})
 
     def on_disconnect(self, client, userdata, flags, reason, properties):
@@ -135,59 +133,6 @@ class Cloud:
                         pass
             self.stop.wait(.25)
 
-    def ota_worker(self):
-        while not self.stop.wait(3):
-            if not self.config['node2'].get('ota_enabled') or not self.state.cloud_online:
-                continue
-            with self.target_lock:
-                target = self.targets.copy()
-            if not all(k in target for k in FW_KEYS.split(',')):
-                continue
-            snapshot = self.state.snapshot()
-            current = snapshot['node']
-            if target.get('fw_title') != self.config['node2']['firmware_title']:
-                continue
-            if (current.get('current_fw_title'), current.get('current_fw_version')) == (target['fw_title'], target['fw_version']):
-                continue
-            if not snapshot['node_online'] or not current.get('ota_ready'):
-                continue
-            signature = compact(target)
-            if self.last_attempt[0] == signature and time.monotonic()-self.last_attempt[1] < 60:
-                continue
-            self.last_attempt = signature, time.monotonic()
-            self.perform_ota(target)
-
-    def perform_ota(self, target):
-        try:
-            base = self.settings['http_base_url'].rstrip('/')
-            parsed = urlsplit(base)
-            if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.query or parsed.fragment or parsed.path:
-                raise ValueError('CoreIOT firmware download requires HTTPS base URL')
-            self.state.ota('DOWNLOADING')
-            url = base+'/api/v1/'+quote(self.token, safe='')+'/firmware?'+urlencode(
-                {'title': target['fw_title'], 'version': target['fw_version']})
-            data = http_read(url, limit=0x1E0000)
-            verify_firmware(data, target, self.config['node2']['firmware_title'])
-            self.state.ota('DOWNLOADED')
-            self.state.ota('VERIFIED')
-            # Radio transfer starts only after the complete cloud package is verified.
-            self.state.ota('UPDATING')
-            upload_firmware(data, self.config['node2'], target)
-            deadline = time.monotonic()+60
-            while time.monotonic() < deadline and not self.stop.wait(.5):
-                snapshot = self.state.snapshot()
-                node = snapshot['node']
-                if (snapshot['node_online'] and node.get('current_fw_title') == target['fw_title']
-                        and node.get('current_fw_version') == target['fw_version']):
-                    self.state.ota('UPDATED')
-                    self.publish('v1/devices/me/attributes', {
-                        'current_fw_title': target['fw_title'], 'current_fw_version': target['fw_version']})
-                    return
-            raise ValueError('reboot_version_not_confirmed_within_60s')
-        except Exception as exc:
-            # urllib error strings may include the access token URL. Record only safe codes.
-            safe_error = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
-            self.state.ota('FAILED', safe_error)
 
     def close(self):
         if self.client:
@@ -200,7 +145,7 @@ def execute_command(state, bridge, method, params=None):
         if method == 'getState':
             return {'ok': True, **state.snapshot()}
         snapshot = state.snapshot()
-        if snapshot['ota_state'] in ('UPDATING',) and method != 'allOff':
+        if (snapshot['node'].get('maintenance') or snapshot['ota_state'] in OTA_ACTIVE) and method in ('setPump', 'setFan') and params is True:
             raise ValueError('ota_in_progress')
         if method in ('setPump', 'setFan') and params is True and not snapshot['sensor_online']:
             raise ValueError('sensor_or_gateway_stale')
