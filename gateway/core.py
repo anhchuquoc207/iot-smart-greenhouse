@@ -1,17 +1,15 @@
-"""Validated protocol, persistent telemetry outbox, and OTA transport."""
+"""Validated USB protocol, persistent telemetry outbox and board-reported OTA state."""
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import math
 import sqlite3
 import threading
 import time
-import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+OTA_STATES = {'IDLE', 'DOWNLOADING', 'DOWNLOADED', 'VERIFIED', 'UPDATING', 'UPDATED', 'FAILED'}
+OTA_ACTIVE = {'DOWNLOADING', 'DOWNLOADED', 'VERIFIED', 'UPDATING'}
 
 
 def compact(value):
@@ -38,7 +36,7 @@ def validate_command(method, params):
     if method in ('setPump', 'setFan'):
         if type(params) is not bool:
             raise ValueError('params must be JSON true or false')
-    elif method not in ('allOff', 'getState'):
+    elif method not in ('allOff', 'getState', 'checkOta'):
         raise ValueError('unknown_method')
 
 
@@ -117,8 +115,14 @@ class State:
             elif kind == 'state':
                 self.node = message.copy()
                 self.node_seen = time.monotonic()
+                if message.get('fw_state') in OTA_STATES:
+                    self.ota_state = message['fw_state']
+                    self.ota_error = message.get('fw_error', '')
             elif kind in ('warning', 'fatal', 'ota'):
                 self.store.event(kind, message)
+                if kind == 'ota' and message.get('state') in OTA_STATES:
+                    self.ota_state = message['state']
+                    self.ota_error = message.get('error', '')
 
     def snapshot(self):
         with self.lock:
@@ -133,61 +137,22 @@ class State:
                     'outbox_dropped': self.store.dropped,
                     'ota_state': self.ota_state, 'ota_error': self.ota_error}
 
-    def ota(self, status, error=''):
-        with self.lock:
-            self.ota_state, self.ota_error = status, error
-        self.store.append({'fw_state': status, **({'fw_error': error} if error else {})})
 
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError('HTTP redirects disabled for firmware/credentials')
-
-
-def http_read(url, *, data=None, headers=None, limit=2*1024*1024, timeout=60):
-    # Never send credentials through a proxy or follow a redirect to another host.
-    from urllib.request import ProxyHandler
-    request = Request(url, data=data, headers=headers or {})
-    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
-        result = response.read(limit+1)
-        if len(result) > limit:
-            raise ValueError('HTTP response exceeds size limit')
-        return result
-
-
-def verify_firmware(data, metadata, title):
-    if metadata.get('fw_title') != title:
-        raise ValueError('wrong firmware target title')
-    if str(metadata.get('fw_checksum_algorithm', '')).replace('-', '').upper() != 'SHA256':
-        raise ValueError('select SHA256 for the CoreIOT OTA package')
-    size = metadata.get('fw_size')
-    if isinstance(size, bool) or not isinstance(size, int) or size != len(data):
-        raise ValueError('firmware size mismatch')
-    if not 32 <= len(data) <= 0x1E0000 or data[0] != 0xE9:
-        raise ValueError('not an ESP32 application .bin or too large')
-    expected = str(metadata.get('fw_checksum', '')).lower()
-    if len(expected) != 64 or hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError('firmware SHA256 mismatch')
-
-
-def upload_firmware(data, node_config, metadata):
-    verify_firmware(data, metadata, node_config['firmware_title'])
-    base = node_config['base_url'].rstrip('/')
-    url = urlsplit(base)
-    if url.scheme != 'http' or not url.hostname or url.path or url.username or url.query or url.fragment:
-        raise ValueError('node2.base_url must be http://LAN-IP[:port]')
-    password = node_config['ota_password']
-    if len(password) < 16:
-        raise ValueError('node2 OTA password must contain at least 16 characters')
-    auth = base64.b64encode(f"{node_config.get('ota_username', 'admin')}:{password}".encode()).decode()
-    boundary = 'Greenhouse'+uuid.uuid4().hex
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="firmware"; '
-            'filename="firmware.bin"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
-    body += data+f'\r\n--{boundary}--\r\n'.encode()
-    headers = {'Authorization': 'Basic '+auth, 'Content-Type': 'multipart/form-data; boundary='+boundary,
-               'X-SHA256': metadata['fw_checksum'], 'X-Firmware-Size': str(len(data)),
-               'X-Firmware-Title': metadata['fw_title']}
-    result = json.loads(http_read(base+'/update', data=body, headers=headers, limit=4096))
-    if result.get('accepted') is not True:
-        raise ValueError('device did not accept OTA')
-    return result
+def validate_coreiot_origin(value):
+    """HTTPS origin only; firmware constructs paths itself and never follows redirects."""
+    if not isinstance(value, str):
+        raise ValueError('CoreIOT URL must be a string')
+    value = value.rstrip('/')
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError('invalid CoreIOT port') from exc
+    if (len(value)>200 or parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path or parsed.query or parsed.fragment
+            or any(c.isspace() for c in value) or ':' in parsed.hostname
+            or not all(c.isascii() and (c.isalnum() or c in '.-') for c in parsed.hostname)
+            or not parsed.hostname[0].isalnum() or not parsed.hostname[-1].isalnum()
+            or '..' in parsed.hostname or port == 0):
+        raise ValueError('use an HTTPS origin, e.g. https://app.coreiot.io')
+    return value

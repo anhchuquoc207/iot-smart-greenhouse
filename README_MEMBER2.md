@@ -1,21 +1,22 @@
-# Smart Greenhouse - phần thành viên 2
+# Smart Greenhouse - thành viên 2 (CoreIOT pull OTA v2)
 
-Mã nguồn mới cho **T08 (Gateway PC/Raspberry Pi), T10 (giao diện tại Gateway), T14 (OTA node 2)**, dựa trên firmware node cảm biến của thành viên 1. Đã đọc đề bài, mẫu báo cáo và ảnh phân công: ảnh cuối bổ sung T10; N05 thuộc phần ứng dụng của thành viên 3. Các file gốc được giữ nguyên, kể cả `README.md` rỗng.
+Phạm vi: **T08 Gateway PC, T10 giao diện tại Gateway, T14 ESP32 tự tải firmware từ CoreIOT**. Firmware node 1 của thành viên 1 được giữ nguyên.
 
-## Sản phẩm
+## Luồng hệ thống
 
-| Thành phần mới | Công dụng |
-|---|---|
-| `firmware/node_actuator/` | ESP32-S3 nhận ESP-NOW, USB serial, relay, tự tắt an toàn và OTA qua Wi-Fi |
-| `gateway/main.py` | Gateway PC nhận số liệu, lưu SQLite, gửi MQTT CoreIOT và chuyển RPC xuống node 2 |
-| `gateway/static/index.html` | Dashboard tiếng Việt tại `http://127.0.0.1:8765`, biểu đồ, bật/tắt, xuất CSV |
-| `gateway/provision.py` | Nhập Wi-Fi qua USB, lưu NVS trên node 2; không phải sửa source hay nhúng mật khẩu vào `.bin` |
-| `docs/member2/` | Giao thức cho nhóm, hướng dẫn OTA, phần báo cáo và checklist demo |
-| `gateway/tests/` | Kiểm thử phần mềm bằng unittest, dùng dữ liệu và thiết bị giả lập rõ ràng |
+```text
+Node 1 -- ESP-NOW --> Node 2 -- USB JSON --> PC Gateway -- MQTT --> CoreIOT
+                        |
+                    Bơm/quạt
+                        ^
+                        +----- ESP32 tự GET firmware qua HTTPS từ CoreIOT
+```
 
-## 1. Chạy thử ngay trên PC, chưa cần bo mạch
+Node 2 tự đọc shared attributes trên CoreIOT khoảng mỗi 30 giây, tự tải và xác minh file .bin, cập nhật rồi báo kết quả trực tiếp về CoreIOT. PC không tải/chuyển tiếp firmware và không còn endpoint upload /update trên board. Giao diện PC nhận tiến trình từ serial; Gateway tiếp tục tập trung dữ liệu và chuyển RPC điều khiển.
 
-Mở terminal tại `iot-smart-greenhouse-main`:
+## 1. Chạy thử giao diện, chưa cần phần cứng
+
+Mở terminal tại greenhouse-team:
 
 ```powershell
 python -m venv .venv
@@ -23,48 +24,21 @@ python -m venv .venv
 .\.venv\Scripts\python.exe gateway/main.py --demo
 ```
 
-Mở `http://127.0.0.1:8765`. Bấm bật bơm/quạt, tắt tất cả, tạm ngưng cảm biến giả lập và xuất CSV. Nhãn **MÔ PHỎNG** luôn hiện; chế độ này luôn tắt CoreIOT và OTA, dù config bật cloud. Dữ liệu giả nằm trong `gateway/data/demo.sqlite3`, tách khỏi dữ liệu thật.
+Mở http://127.0.0.1:8765. Nhãn MÔ PHỎNG luôn hiện; chế độ này tắt CoreIOT/OTA và dùng database riêng. Thử bật/tắt, mất cảm biến giả lập, xuất CSV. Khi đã kích hoạt .venv-member2 trong Assignmen thì có thể dùng python trực tiếp thay đường dẫn .venv bên trên.
 
-Trong máy đã chuẩn bị ở thư mục Assignmen, có thể chạy ngay:
+## 2. Phần cứng và cấu hình radio
 
-```powershell
-.\.venv-member2\Scripts\python.exe iot-smart-greenhouse-main/gateway/main.py --demo
-```
+Cần 2 ESP32-S3: node 1 đọc DHT20/đất; node 2 nhận ESP-NOW, nối USB với PC và điều khiển relay. Chân tham khảo node 2: GPIO5 -> relay bơm, GPIO6 -> relay quạt, active LOW. Kiểm tra chân trống và mức kích relay trên bo lab trước khi nối tải; bơm/quạt dùng nguồn phù hợp riêng, không cấp từ GPIO. Flash tối thiểu 4 MB; cấu hình build dùng 4 MB đầu flash, không yêu cầu PSRAM.
 
-## 2. Kết nối thực tế
+MAC STA node 2 được đặt bằng phần mềm thành **24:6F:28:AE:35:12** trước khi khởi tạo Wi-Fi, khớp địa chỉ đích trong code gốc node 1. Firmware đọc lại để xác nhận; MAC gốc trong eFuse không bị ghi. Chỉ chạy một node 2 với địa chỉ này trong hệ thống.
 
-```text
-Node 1 (code gốc) -- ESP-NOW 12 byte --> Node 2 ESP32-S3 -- USB JSON --> PC Gateway
-                                           |                             |
-                                       Relay bơm/quạt                MQTT / CoreIOT
-                                           ^                             |
-                                           +--- Wi-Fi OTA .bin <--- HTTPS firmware
-```
+ESP-NOW/Wi-Fi dùng chung radio. Node 2 cố định kênh 1. Dùng router/AP **2.4 GHz, channel 1, tắt Auto channel**, có Internet cho node 2. Nếu không kết nối đúng kênh, node 2 ngắt Wi-Fi và tiếp tục ESP-NOW kênh 1; OTA chờ lần reboot tiếp theo. Cần đối chiếu kênh thực tế node 1 tại lab vì code gốc chưa tự chọn kênh.
 
-Gateway theo T08 là **chương trình trên PC**, node 2 là bộ thu và chấp hành. PC cần Internet để nối CoreIOT; node 2 chỉ cần Wi-Fi khi dùng OTA. PC và node 2 phải truy cập được nhau trên LAN, không dùng mạng khách có client isolation. Không có MQTT trực tiếp trên node 2; toàn bộ số liệu và lệnh đi qua Gateway.
+PC không cần truy cập IP node 2 để upload firmware. PC cần Internet cho MQTT; node 2 cần Internet cho HTTPS CoreIOT.
 
-### Chân nối tham khảo
+## 3. Build và nạp bootstrap v2 bằng USB
 
-| ESP32-S3 node 2 | Kết nối |
-|---|---|
-| GPIO5 | IN relay bơm, mặc định kích mức LOW |
-| GPIO6 | IN relay quạt, mặc định kích mức LOW |
-| GND | GND mạch relay có đầu vào tương thích 3.3 V |
-| USB data | PC; chọn đúng cổng COM của node 2 |
-
-Xác nhận GPIO5/GPIO6 còn trống trên bo lab trước khi cắm. Đổi chân/độ tích cực trong **file mới** `firmware/node_actuator/include/config.h` nếu cần. Dùng nguồn phù hợp cho relay/bơm/quạt, tải đi qua tiếp điểm COM-NO; không cấp nguồn bơm từ GPIO. Thử relay không gắn tải trước. Cấu hình mặc định dùng hai phân vùng OTA, cần flash ít nhất 4 MB; board build là `esp32-s3-devkitc-1`, có override flash size 4 MB để dùng được cả bo 4/8/16 MB mà không yêu cầu PSRAM.
-
-### MAC và Wi-Fi: để nguyên code thành viên 1
-
-Code node 1 gửi unicast tới `24:6F:28:AE:35:12`. Node 2 đặt **MAC STA bằng phần mềm** đúng địa chỉ này khi boot, nên không cần sửa đích gửi của bạn ấy. Không dùng thêm thiết bị cùng MAC này trên LAN. Firmware vẫn nhận đúng struct gốc `float temp; float hum; int soil;`, tổng 12 byte, little endian.
-
-ESP-NOW và Wi-Fi trên ESP32 dùng chung radio. Node 1 hiện không chọn kênh; khi khởi động sạch thường ở kênh 1. Node 2 cố định kênh 1. Để chạy **đồng thời nhận cảm biến và OTA**, đặt router/AP **2.4 GHz, channel 1, không Auto channel**. Đây là kênh vô tuyến của router, khác với tên Wi-Fi hay tốc độ Internet. Nếu Wi-Fi không kết nối được hoặc ở kênh khác, node 2 ngắt Wi-Fi, về kênh 1 để tiếp tục thu ESP-NOW; log báo OTA chưa sẵn sàng. Nếu vẫn không nhận, kiểm tra node 1 thực sự ở kênh 1 và MAC đích; không sửa code của bạn ấy trong bộ bàn giao này.
-
-Nếu không được đổi router lab, dùng một AP/router 2.4 GHz riêng ở kênh 1, nối PC và node 2 vào đó. AP cần cho phép các máy liên lạc LAN; PC có thể dùng Ethernet để có Internet. Chỉ dùng USB/ESP-NOW vẫn chạy T08/T10; T14 cần bước Wi-Fi này.
-
-## 3. Build và nạp node 2
-
-Cài PlatformIO CLI nếu chưa có:
+Từ project:
 
 ```powershell
 python -m pip install platformio==6.1.18
@@ -72,54 +46,69 @@ python -m platformio run -d firmware/node_actuator -e node2_v1 -e node2_v2
 python -m platformio run -d firmware/node_actuator -e node2_v1 -t upload --upload-port COM5
 ```
 
-Đổi COM5 thành cổng thực tế. Nếu chưa nhận cổng nạp, giữ BOOT, nhấn RESET, thả BOOT rồi nạp lại theo bo lab. Dùng cổng USB hỗ trợ data/native CDC phù hợp build flags. Không nạp vào node 1. Sau khi nạp, đóng Serial Monitor để Gateway mở được cổng.
+Đổi COM5 thành cổng thật của node 2. Chỉ nạp vào node 2. Nếu bo yêu cầu, giữ BOOT/nhấn RESET để vào chế độ nạp; dùng đúng cổng USB data/native CDC. Đóng Serial Monitor trước khi chạy Gateway/provision.
 
-Hai phiên bản chỉ khác version: `node2_v1` = `1.0.0`, `node2_v2` = `1.0.1`. Thư viện được ghim `espressif32@6.9.0`/Arduino core 2.0.17 để callback ESP-NOW đúng API. Không nâng Arduino core riêng lẻ.
+- node2_v1: **2.0.0**, nạp ban đầu bằng USB.
+- node2_v2: **2.0.1**, file firmware.bin dùng làm gói OTA CoreIOT.
+- Arduino core 2.0.17 / espressif32 6.9.0 / ArduinoJson 6.21.5 đã ghim.
+- Bundle CA công khai trong certs/ được tự nhúng khi build. Không tắt xác minh HTTPS.
 
-Ở Assignmen đã có môi trường build riêng, không ảnh hưởng môi trường của bạn ấy:
+Bản 1.0.x cũ là luồng PC chuyển tiếp file; cần nạp bootstrap 2.0.0 qua USB trước khi dùng hướng dẫn này. Firmware v2 từ chối metadata version 1.x để tránh tự quay về luồng cũ. Chỉ dùng gói 2.x được build từ source v2 đúng board/partition.
 
-```powershell
-$env:PLATFORMIO_CORE_DIR = Join-Path (Get-Location) '.pio-member2'
-.\.venv-member2\Scripts\python.exe -m platformio run -d iot-smart-greenhouse-main/firmware/node_actuator -e node2_v1 -e node2_v2
-```
+## 4. Cấu hình Wi-Fi và CoreIOT một lần trên board
 
-### Nhập Wi-Fi sau khi nạp (khuyến nghị)
-
-Từ thư mục project, dừng Gateway/Serial Monitor, chạy:
+Tạo một device trên https://app.coreiot.io và lấy **DEVICE access token** ở Credentials/Connectivity. Dùng cùng device/token cho board HTTP OTA và PC MQTT. Token này khác mật khẩu đăng nhập tài khoản.
 
 ```powershell
-.\.venv\Scripts\python.exe gateway/provision.py --port COM5
+python gateway/provision.py --port COM5
 ```
 
-Nhập tên Wi-Fi và mật khẩu khi được hỏi. Script tạo mật khẩu OTA ngẫu nhiên, lưu trong `gateway/config.local.json` và gửi qua USB vào NVS của node 2. Node khởi động lại, in IP; script cập nhật `node2.base_url` khi kết nối được. Nếu USB reset làm mất ACK, kiểm tra lại log/khởi động lại Gateway. Khi Wi-Fi đổi kênh/mất kết nối, OTA tắt cho đến lần reboot tiếp theo, ESP-NOW tiếp tục kênh 1. Muốn đổi Wi-Fi, chạy lại provision. Có thể dùng `include/secrets.example.h` thành `secrets.h` thay thế; thông tin NVS đã provision được ưu tiên.
+Script hỏi SSID, mật khẩu Wi-Fi, URL HTTPS (mặc định https://app.coreiot.io), token device (ẩn khi nhập). Có thể dùng COREIOT_TOKEN hoặc token trong config.local.json đã có. Script đợi firmware v2, ghi cấu hình vào NVS và xác nhận mã cấu hình sau reboot. Nó retry nếu board đang kiểm tra CoreIOT. Mật khẩu/token được giữ cục bộ, không in ra log.
 
-## 4. Cấu hình và chạy Gateway thật
-
-Nếu chưa provision, tạo `gateway/config.local.json` từ `gateway/config.example.json`. Điền cổng COM, hostname/port MQTT theo mục Connectivity của **CoreIOT đang dùng**, URL HTTPS và access token của **một device đại diện node 2**. Không mặc định đoán hostname hay ép bật TLS nếu instance không hỗ trợ; config mẫu dùng TLS/8883. Với MQTT plaintext do server lab cung cấp, đặt `tls:false` và port đúng cấu hình lab. HTTP tải OTA vẫn yêu cầu HTTPS hợp lệ. Nếu dùng CA riêng, điền `ca_file`.
-
-Đặt token bằng biến môi trường hoặc file local, không commit:
+Wi-Fi, URL, token và cờ bật OTA được lưu NVS; rút nguồn không mất. Đổi board/xóa flash thì provision lại. Bản 1.x có Wi-Fi cũ vẫn được đọc để hỗ trợ chuyển đổi, nhưng cần provision v2 để lưu URL/token. Nếu chỉ thử radio/relay trước, dùng:
 
 ```powershell
-$env:COREIOT_TOKEN = 'DEVICE_ACCESS_TOKEN_CUA_BAN'
-.\.venv\Scripts\python.exe gateway/main.py --config gateway/config.local.json
+python gateway/provision.py --port COM5 --wifi-only
 ```
 
-Đặt `coreiot.enabled:true` để bật cloud. Đặt `node2.ota_enabled:true` sau khi provision và kiểm tra IP/mật khẩu đúng. Nên giữ IP node 2 cố định bằng DHCP reservation, hoặc cập nhật `node2.base_url` khi IP thay đổi. Giao diện chỉ mở trên localhost của PC Gateway; đây là T10, không thay ứng dụng di động N05 của thành viên 3.
+Lựa chọn này tắt OTA trên board. Muốn bật lại, chạy provision bình thường. Sửa node2.ota_enabled trong JSON trên PC chỉ thay giá trị dùng khi provision; không tự thay cấu hình đang lưu trong board.
 
-Khi node 1 gửi số liệu, dashboard phải hiện cảm biến online và telemetry CoreIOT có `temperature`, `humidity`, `soil_moisture`. Node 2 phát state mỗi giây. Gateway chỉ báo lệnh thành công sau ACK từ node; timeout là **chưa biết kết quả**, cần xem state mới. Bơm tự tắt sau 30 giây; mất mẫu >15 giây hoặc heartbeat PC >10 giây thì cả hai tải tắt. RuleChain điều khiển tự động thuộc thành viên 3; không có vòng tưới tự động thứ hai tại Gateway.
+NVS hiện chưa mã hóa; config.local.json/secrets.h không được commit. CA bundle là dữ liệu công khai, cần có trong repo. Với CA riêng của lab, xem firmware/node_actuator/certs/README.md.
 
-## 5. OTA qua CoreIOT
+## 5. Gateway PC và CoreIOT MQTT
 
-Làm theo [OTA_COREIOT.md](docs/member2/OTA_COREIOT.md): nạp `1.0.0` một lần qua USB, giữ dây USB để thu số liệu và xác nhận reboot; bản `.bin` `1.0.1` được chuyển tới ESP32 **qua Wi-Fi**. Chỉ tải `firmware.bin` ứng dụng lên OTA Package, không dùng bootloader hay merged image. Cấu hình NVS giữ nguyên qua update.
-
-## 6. Kiểm thử và bàn giao nhóm
+Provision tạo gateway/config.local.json. Điền MQTT host/port/TLS theo mục Connectivity thực tế của CoreIOT, chọn COM đúng và đặt coreiot.enabled:true để bật MQTT. URL HTTPS đã biết không đồng nghĩa MQTT chắc dùng cùng hostname/port; kiểm tra cấu hình của lớp. Mẫu dùng TLS/8883; ca_file tùy chọn cho CA MQTT riêng.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s gateway/tests -v
+python gateway/main.py --config gateway/config.local.json
 ```
 
-Từ Assignmen kiểm tra nguyên vẹn file gốc bằng `python tools/member2_snapshot.py`. Xem [INTEGRATION.md](docs/member2/INTEGRATION.md) để thành viên 3 nối dashboard/RuleChain; [DEMO_CHECKLIST.md](docs/member2/DEMO_CHECKLIST.md) để quay bằng chứng; [REPORT_MEMBER2.md](docs/member2/REPORT_MEMBER2.md) để ghép phần báo cáo đúng mẫu.
+Dashboard localhost hiển thị số liệu, relay, version, fw_state, lỗi OTA và nút “Kiểm tra cập nhật CoreIOT”. Nút chỉ yêu cầu board kiểm tra sớm; board vẫn tự kiểm tra mỗi 30s khi Gateway tắt. Khi PC tắt/mất heartbeat, relay tự OFF theo thiết kế.
 
-**Giới hạn xác nhận:** build và test trên PC không chứng minh radio, relay, CoreIOT thật hay OTA trên bo đã chạy. Không gắn nhãn hoàn tất thực nghiệm cho các mục chưa có video/log phần cứng. Node 1 được giữ nguyên nên chưa có OTA trên node 1, sequence phát/timestamp nguồn hay cờ lỗi DHT20; `seq` là số gói nhận tại node 2, không dùng để kết luận packet loss. API CoreIOT thực tế cần kiểm tra theo instance; adapter này triển khai Device MQTT/HTTP API tương thích ThingsBoard, không triển khai Gateway API T15.
+HTTPS cần đồng hồ đúng: firmware dùng SNTP; Gateway USB cũng gửi Unix time để khởi tạo đồng hồ nếu SNTP bị chặn. Máy PC cần đặt giờ đúng.
 
-T01 trong đề chính thức ghi **I2C trên Tasmota**; firmware node 1 hiện dùng Arduino/DHT20, nên nhóm cần xác nhận với giảng viên trước khi tự chấm T01. Phần mới không sửa việc này.
+## 6. Demo OTA trực tiếp từ CoreIOT
+
+1. Xác nhận node 2 đang chạy 2.0.0 và state có ota_mode:coreiot_http_pull, ota_ready:true.
+2. Upload **firmware/node_actuator/.pio/build/node2_v2/firmware.bin** lên CoreIOT, title greenhouse-node2, version 2.0.1, checksum SHA256. Gán cho đúng device.
+3. Chờ khoảng 30s hoặc bấm nút kiểm tra trên PC. Board tự GET metadata và file từ CoreIOT qua HTTPS, tắt tải trước khi ghi flash.
+4. Quan sát DOWNLOADING -> DOWNLOADED -> VERIFIED -> UPDATING; sau boot phải có version 2.0.1 và UPDATED.
+5. CoreIOT nhận trạng thái/phiên bản trực tiếp từ HTTP telemetry của board, không phụ thuộc việc PC đẩy file.
+
+Chỉ dùng application firmware.bin, không dùng bootloader/partitions/ELF/merged image. Kiểm tra hướng dẫn chi tiết và ca lỗi tại docs/member2/OTA_COREIOT.md. Nếu vừa chuyển từ bản cũ, bỏ gán package 1.x trước khi demo.
+
+## 7. Giới hạn và kiểm thử
+
+Bơm giới hạn 30s; mất mẫu 15s hoặc heartbeat PC 10s thì hai tải OFF. Task OTA chạy riêng; vòng điều khiển vẫn xử lý serial, heartbeat và cảm biến. Trước Update.begin, task OTA đợi vòng điều khiển xác nhận đã OFF cả hai GPIO. Trong cập nhật, chặn ON, vẫn nhận allOff.
+
+Ảnh mới chỉ được chọn sau khi đủ byte/đúng magic/SHA256 và ghi marker NVS. Sau reboot, marker/version phải khớp mới báo UPDATED. Nếu boot lại mà version không khớp, chặn tự lặp cùng gói; sửa package hoặc provision lại để thử. Chưa có signed firmware/secure boot hoặc tự rollback app mới boot lỗi; cần USB recovery khi cần.
+
+```powershell
+python -m unittest discover -s gateway/tests -v
+```
+
+Có thêm kiểm thử C++ độc lập cho policy và giới hạn stream tại firmware/node_actuator/test/native_ota_policy.cpp (cần g++); đây không thay kiểm thử driver ESP32.
+
+Build/test trên PC và kiểm tra HTTPS công khai không chứng minh đã chạy OTA trên board hay tài khoản thật. Cần quay/đo ở lab theo DEMO_CHECKLIST.md. Node 1 giữ nguyên nên chưa có OTA, sequence phát, timestamp nguồn hay cờ lỗi DHT. T01 trong đề yêu cầu I2C trên Tasmota, cần nhóm xác nhận với giảng viên vì node 1 hiện dùng Arduino.
+
+Xem docs/member2/INTEGRATION.md để thành viên 3 ghép dashboard/RuleChain. Phần Gateway dùng Device API, chưa làm T15 Gateway API. N05 thuộc phần thành viên 3.
