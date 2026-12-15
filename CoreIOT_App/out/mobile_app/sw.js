@@ -1,4 +1,4 @@
-const CACHE = 'greenhouse-v3';
+const CACHE = 'greenhouse-v5';
 
 self.addEventListener('install', (event) =>
 {

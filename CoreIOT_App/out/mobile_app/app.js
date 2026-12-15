@@ -56,11 +56,20 @@ async function api(path, options = {}, canRetry = true)
         logout();
         throw new Error('Session expired');
     }
+    const text = await response.text();
     if (!response.ok)
     {
-        throw new Error('HTTP ' + response.status);
+        let detail = '';
+        try
+        {
+            detail = JSON.parse(text).message || '';
+        }
+        catch (parseError)
+        {
+            detail = '';
+        }
+        throw new Error('HTTP ' + response.status + ' ' + path.split('?')[0] + (detail ? ' (' + detail + ')' : ''));
     }
-    const text = await response.text();
     return text ? JSON.parse(text) : {};
 }
 
@@ -94,13 +103,33 @@ function logout()
     $('login').classList.remove('hidden');
 }
 
+function tokenClaims()
+{
+    try
+    {
+        const part = session.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(atob(part));
+    }
+    catch (error)
+    {
+        return {};
+    }
+}
+
 async function loadDevices()
 {
-    const me = await api('/api/auth/user');
     const noCustomer = '13814000-1dd2-11b2-8080-808080808080';
-    if (me.customerId && me.customerId.id !== noCustomer)
+    const customerId = tokenClaims().customerId;
+    if (customerId && customerId !== noCustomer)
     {
-        return api('/api/customer/' + me.customerId.id + '/devices?pageSize=50&page=0');
+        try
+        {
+            return await api('/api/customer/' + customerId + '/devices?pageSize=50&page=0');
+        }
+        catch (customerError)
+        {
+            console.warn(customerError.message);
+        }
     }
     return api('/api/user/devices?pageSize=50&page=0');
 }
@@ -160,19 +189,27 @@ async function refresh()
     {
         return;
     }
+    const id = session.device;
+    const now = Date.now();
+    const problems = [];
+    let live = false;
+
     try
     {
-        const id = session.device;
-        const now = Date.now();
         const latest = await api('/api/plugins/telemetry/DEVICE/' + id + '/values/timeseries?keys=temperature,humidity,soil');
         const temp = firstValue(latest, 'temperature');
         $('temp').textContent = show(temp);
         $('hum').textContent = show(firstValue(latest, 'humidity'));
         $('soil').textContent = show(firstValue(latest, 'soil'));
-        const live = temp && (now - temp.ts < 30000);
-        $('dot').className = live ? 'dot live' : 'dot';
-        $('status').textContent = live ? 'Live' : 'No recent data';
+        live = Boolean(temp && (now - temp.ts < 30000));
+    }
+    catch (error)
+    {
+        problems.push(error.message);
+    }
 
+    try
+    {
         const attributes = await api('/api/plugins/telemetry/DEVICE/' + id + '/values/attributes?keys=fan,pump');
         attributes.forEach((a) =>
         {
@@ -180,16 +217,40 @@ async function refresh()
             relayState[name] = (a.value === true || a.value === 'true');
         });
         paintRelays();
+    }
+    catch (error)
+    {
+        problems.push(error.message);
+    }
 
+    try
+    {
         const history = await api('/api/plugins/telemetry/DEVICE/' + id + '/values/timeseries?keys=temperature,humidity,soil&startTs=' + (now - 1800000) + '&endTs=' + now + '&limit=300&agg=NONE');
         drawChart(history);
+    }
+    catch (error)
+    {
+        problems.push(error.message);
+    }
 
+    try
+    {
         const alarms = await api('/api/alarm/DEVICE/' + id + '?pageSize=8&page=0&sortProperty=createdTime&sortOrder=DESC');
         renderAlarms(alarms.data);
     }
     catch (error)
     {
-        $('status').textContent = 'Error: ' + error.message;
+        problems.push(error.message);
+    }
+
+    $('dot').className = live ? 'dot live' : 'dot';
+    if (problems.length > 0)
+    {
+        $('status').textContent = 'Error: ' + problems.join(' | ');
+    }
+    else
+    {
+        $('status').textContent = live ? 'Live' : 'No recent data';
     }
 }
 
