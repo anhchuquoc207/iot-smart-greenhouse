@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
     <link rel="icon" href="icon.svg">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=5">
     <title>Smart Greenhouse</title>
 </head>
 <body>
@@ -16,11 +16,10 @@
     </header>
     <main>
         <section id="login" class="card">
-            <h3>Sign in to CoreIOT</h3>
+            <h3>Open the greenhouse</h3>
             <input id="host" value="https://app.coreiot.io" placeholder="Server">
-            <input id="user" placeholder="Email" autocomplete="username">
-            <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
-            <button onclick="login()">Login</button>
+            <input id="publicId" placeholder="Public ID">
+            <button onclick="login()">Enter</button>
             <div id="error"></div>
         </section>
 
@@ -50,6 +49,6 @@
             </div>
         </section>
     </main>
-    <script src="app.js"></script>
+    <script src="app.js?v=5"></script>
 </body>
 </html>

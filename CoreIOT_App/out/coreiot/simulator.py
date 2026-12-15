@@ -23,7 +23,7 @@ else:
     client = mqtt.Client()
 client.username_pw_set(sys.argv[1])
 client.on_message = on_message
-client.connect("mqtt.coreiot.io", 1883, 60)
+client.connect("app.coreiot.io", 1883, 60)
 client.subscribe("v1/devices/me/rpc/request/+")
 client.loop_start()
 client.publish("v1/devices/me/attributes", json.dumps(state))

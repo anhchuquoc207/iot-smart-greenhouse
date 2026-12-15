@@ -69,10 +69,10 @@ async function login()
     try
     {
         session.host = $('host').value.replace(/\/$/, '');
-        const data = await api('/api/auth/login',
+        const data = await api('/api/auth/login/public',
         {
             method: 'POST',
-            body: JSON.stringify({ username: $('user').value, password: $('pass').value })
+            body: JSON.stringify({ publicId: $('publicId').value.trim() })
         }, false);
         session.token = data.token;
         session.refresh = data.refreshToken;
@@ -81,7 +81,7 @@ async function login()
     }
     catch (error)
     {
-        $('error').textContent = 'Login failed: ' + error.message;
+        $('error').textContent = 'Could not enter: ' + error.message;
     }
 }
 
@@ -94,19 +94,44 @@ function logout()
     $('login').classList.remove('hidden');
 }
 
+async function loadDevices()
+{
+    const me = await api('/api/auth/user');
+    const noCustomer = '13814000-1dd2-11b2-8080-808080808080';
+    if (me.customerId && me.customerId.id !== noCustomer)
+    {
+        return api('/api/customer/' + me.customerId.id + '/devices?pageSize=50&page=0');
+    }
+    return api('/api/user/devices?pageSize=50&page=0');
+}
+
 async function start()
 {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
-    const devices = await api('/api/user/devices?pageSize=50&page=0');
-    $('device').innerHTML = devices.data.map((d) =>
+    try
     {
-        return '<option value="' + d.id.id + '">' + escapeHtml(d.name) + '</option>';
-    }).join('');
-    if (session.device)
-    {
-        $('device').value = session.device;
+        const devices = await loadDevices();
+        if (devices.data.length === 0)
+        {
+            $('status').textContent = 'No devices visible: make the device public';
+            return;
+        }
+        $('device').innerHTML = devices.data.map((d) =>
+        {
+            return '<option value="' + d.id.id + '">' + escapeHtml(d.name) + '</option>';
+        }).join('');
     }
+    catch (error)
+    {
+        $('status').textContent = 'Error: ' + error.message;
+        return;
+    }
+    const known = Array.from($('device').options).map((o) =>
+    {
+        return o.value;
+    });
+    $('device').value = known.includes(session.device) ? session.device : known[0];
     selectDevice();
 }
 
@@ -131,6 +156,10 @@ function show(entry)
 
 async function refresh()
 {
+    if (!session.device)
+    {
+        return;
+    }
     try
     {
         const id = session.device;

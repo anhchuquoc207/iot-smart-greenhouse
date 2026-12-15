@@ -1,4 +1,4 @@
-const CACHE = 'greenhouse-v1';
+const CACHE = 'greenhouse-v3';
 
 self.addEventListener('install', (event) =>
 {
@@ -14,7 +14,7 @@ self.addEventListener('fetch', (event) =>
     {
         return;
     }
-    event.respondWith(fetch(event.request).catch(() =>
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).catch(() =>
     {
         return caches.match(event.request);
     }));
